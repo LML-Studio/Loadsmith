@@ -14,6 +14,11 @@ if root.SetDontSavePosition then root:SetDontSavePosition(true) end
 local prefs, hover, moving, active, queued, stopping, waiting
 local view={}
 local refresh, paint, update, position
+local closePicker, togglePicker
+local corePress,canStack
+local function shifted()
+    return IsShiftKeyDown and not not IsShiftKeyDown() or false
+end
 local due, effect, tipDelay
 local function at(o,parent,x,y)
     o:ClearAllPoints()
@@ -62,7 +67,7 @@ local function button(name)
 end
 local core=button("LoadSmithCore")
 local plate, lens, glow = tex("Warplate"),tex("Lens","ARTWORK",1),tex("Rim","ARTWORK",2)
-local heat, fire = tex("Bloom","BACKGROUND",-2),tex("Fire","ARTWORK",4)
+local heat, fire = tex("Bloom","BACKGROUND",-2),tex("Fire","ARTWORK",6)
 local mouth, hearth = tex("Bloom","ARTWORK",3),tex("Bloom","ARTWORK",5)
 local weight = tex("Weight","BORDER",1)
 local links,marks={},{}
@@ -74,7 +79,7 @@ local plaque,heading,note=tex("Tablet","OVERLAY",0),label(),label()
 local sparks,flashes,shoulders={},{},{}
 for i=1,12 do sparks[i]=tex("Spark","ARTWORK",6) end
 for i=1,2 do shoulders[i]=tex("Bloom","ARTWORK",4); tint(shoulders[i],brass) end
--- Confirmations cannot arrive more often than once every 80 ms.
+-- A bounded pool absorbs bursts of confirmations without allocating frames.
 for i=1,5 do
     flashes[i]={gem=tex("Ice","ARTWORK",5),aura=tex("Bloom","ARTWORK",4)}
 end
@@ -85,7 +90,47 @@ local function key(name,file,side,colour)
         base=tex(side<0 and "Foot" or "Clasp","BORDER",1), title=label(name.."Text")}
 end
 local left,right=key("LoadSmithFill","Strike",-1,brass), key("LoadSmithFree","Release",1,aqua)
-local short,span,unit,drop,hot
+local short,unit,drop,hot
+local travel,linger,overPlate,reduced=0,0,false,false
+local burnTimer
+local flames=tex("Embers","ARTWORK",5)
+flames:Hide()
+local function element(i)
+    local x,y=i%8,math.floor(i/8)
+    flames:SetTexCoord(x/8,(x+1)/8,y/4,(y+1)/4)
+end
+local function flicker()
+    if not hot or reduced or not root:IsShown() then return end
+    local t=GetTime()
+    element(math.floor(t*24)%32)
+    -- Illuminate the original chimney independently of the rising tongues.
+    local p=.5+.31*math.sin(t*12.9)+.19*math.sin(t*21.4)
+    fire:SetAlpha(.70+.30*p)
+    heat:SetAlpha(.68+.31*p)
+    hearth:SetAlpha(.73+.27*p)
+    fire:SetRotation(.095*math.sin(t*9.8))
+end
+local function extinguish()
+    if burnTimer then burnTimer:Cancel(); burnTimer=nil end
+    flames:Hide()
+    fire:SetRotation(0)
+    fire:SetAlpha(1); heat:SetAlpha(1); hearth:SetAlpha(1)
+end
+local function burn()
+    if not hot or not flames.SetTexCoord or not root:IsShown()
+        or (root.IsVisible and not root:IsVisible()) then extinguish(); return end
+    place(flames,root,216*unit,216*unit,0,-26*unit)
+    if reduced or not (C_Timer and C_Timer.NewTicker) then
+        extinguish()
+        element(9); flames:Show()
+    elseif not burnTimer then
+        flames:Show()
+        flicker()
+        burnTimer=C_Timer.NewTicker(1/24,flicker)
+    end
+end
+root:SetScript("OnHide",extinguish)
+root:SetScript("OnShow",function() if hot and unit then burn() end end)
 local function stopEffects()
     effect=nil
     for _,s in ipairs(sparks) do s:Hide() end
@@ -168,7 +213,7 @@ local function shortcut(command)
     return "   ["..keyName.."]"
 end
 local function tip()
-    local show=hover and not moving and not tipDelay
+    local show=hover and not moving and not tipDelay and not (LoadSmithPicker and LoadSmithPicker:IsShown())
     plaque:SetShown(not not show); heading:SetShown(not not show); note:SetShown(not not show)
     if not show then return end
     local headline,sub,color
@@ -178,8 +223,9 @@ local function tip()
             local general=L(view.general>1 and "%d ordinaires" or "%d ordinaire","%d general")
             headline=total:format(view.free,view.total).."   ·   "..general:format(view.general)
         else headline=L("Inventaire indisponible","Inventory unavailable") end
-        sub=short and L("Glisser  ·  Clic ouvre  ·  Clic droit masque","Drag  ·  Click to expand  ·  Right-click hides")
-            or L("Glisser  ·  Clic replie  ·  Clic droit masque","Drag  ·  Click to fold  ·  Right-click hides")
+        sub=shifted() and L("Maj + clic · Choisir l’objet prioritaire","Shift-click · Choose split priority")
+            or short and L("Clic ouvre · Glisser · Maj + clic : priorité","Click to expand · Drag · Shift-click to prioritize")
+            or L("Clic replie · Glisser · Maj + clic : priorité","Click to fold · Drag · Shift-click to prioritize")
         color=cream
     else
         local fill=hover==left.button
@@ -192,6 +238,13 @@ local function tip()
                 or L("Action suspendue","Action paused")
             sub=view.block=="wait" and L("Attends la fin du transfert","Wait for the transfer to finish")
                 or L("Hors combat, en vie et curseur libre","Out of combat, alive, with an empty cursor")
+        elseif active=="stack" then
+            headline=fill and L("Arrêter la file","Stop queue") or L("Regroupement en cours","Stacking items")
+            sub=stopping and L("Dernier transfert en cours","Finishing last transfer")
+                or L("Un transfert vérifié à la fois","Checking each transfer")
+        elseif active and not fill and shifted() then
+            headline=L("Opération en cours","Already working")
+            sub=L("Termine la file avant de tout regrouper","Finish the queue before stacking all")
         elseif active then
             headline=fill and (stopping and L("Arrêt demandé","Stopping") or L("Arrêter la file","Stop queue"))
                 or L("Libérer une place","Free one slot")
@@ -202,12 +255,18 @@ local function tip()
             headline=(view.fill==1 and L("Remplir une place","Fill one slot")
                 or view.fill>0 and L("Remplir jusqu’à %d places","Fill up to %d slots"):format(view.fill)
                 or view.free==0 and L("Sacs pleins","Bags full") or L("Aucune pile compatible","No compatible stacks"))..shortcut("LOADSMITH_FILL")
-            sub=L("Nourriture et boissons en priorité","Food and drink first")
+            sub=view.preferred and (L("Priorité · ","First · ")..view.preferred)
+                or view.preferred==false and L("Choix indisponible · Priorité auto","Choice unavailable · Auto priority")
+                or L("Nourriture et boissons en priorité","Food and drink first")
+        elseif shifted() then
+            headline=canStack and L("Tout regrouper","Stack all") or L("Aucune pile compatible","No compatible stacks")
+            sub=L("Inclut les piles séparées à la main","Includes manually separated stacks")
         else
             headline=(view.release>0 and L("Libérer une place","Free one slot") or L("Aucune unité regroupable","No safe merges"))..shortcut("LOADSMITH_FREE")
-            sub=view.release==0 and L("Uniquement les unités de LoadSmith","Only LoadSmith splits can be merged")
+            sub=(view.release==0 and L("Unités de LoadSmith","Only LoadSmith splits")
                 or (view.nextGeneral and L("Prochaine ordinaire  ·  %d au total","Next general  ·  %d total")
-                or L("Prochaine spéciale  ·  %d au total","Next specialized  ·  %d total")):format(view.release)
+                or L("Prochaine spéciale  ·  %d au total","Next specialized  ·  %d total")):format(view.release))
+                ..L(" · Maj + clic regroupe tout"," · Shift-click stacks all")
         end
     end
     local cx,cy=root:GetCenter()
@@ -219,22 +278,34 @@ local function tip()
     write(note,tall,sub,14,cream,tw*.73,dx,dy+9)
 end
 
+local function chain(t,sign,x1,y1,x2,y2)
+    local dx,dy=x2-x1,y2-y1
+    place(t,root,76*unit,math.sqrt(dx*dx+dy*dy)*unit,
+        sign*(x1+x2)*.5*unit,(y1+y2)*.5*unit)
+    t:SetRotation(sign*(math.pi*.5-math.atan(dy/dx)))
+end
 local function paintKey(k)
     local fill=k==left
     local b=k.button
-    local x,y=span*k.sign,10*unit
-    local enabled=view.free and not view.block and (active or (fill and view.fill>0 or not fill and view.release>0))
+    local s=travel*travel*(3-2*travel)
+    local dock=.42+.58*s
+    local x,y=(76+57*s)*unit*k.sign,(29-19*s)*unit
+    local stackMode=not fill and hover==b and shifted()
+    local enabled=view.free and not view.block and
+        ((fill and (active or (view.fill or 0)>0))
+        or (not fill and active~="stack" and
+            ((stackMode and not active and canStack) or (not stackMode and (active or (view.release or 0)>0)))))
     k.enabled=not not enabled
     local over=hover==b and k.enabled
     local pressed=over and k.down
-    local scale=(pressed and .95 or over and 1.045 or 1)*unit
+    local scale=(pressed and .95 or over and 1.045 or 1)*unit*dock
     local w,h=122*scale,93*scale
     local dy=y+(pressed and 3*unit or over and -2*unit or 0)
     local center=x-k.sign*5*scale
-    place(b,root,66*unit,60*unit,x-k.sign*3*unit,y+4*unit)
+    place(b,root,66*unit*dock,60*unit*dock,x-k.sign*3*unit*dock,y+4*unit*dock)
     place(k.face,root,w,h,x,dy)
     k.face:SetDesaturated(not k.enabled)
-    k.face:SetAlpha(.99)
+    k.face:SetAlpha(.94+.05*s)
     tint(k.face,k.enabled and {1,1,1} or {.63,.69,.77})
     if fill then place(k.base,root,85*scale,36*scale,x+4*scale,dy+38*scale)
     else place(k.base,root,57*scale,48*scale,x+16*scale,dy+35*scale) end
@@ -242,19 +313,59 @@ local function paintKey(k)
     place(k.shine,root,w,h,x,dy)
     k.shine:SetBlendMode("ADD")
     k.shine:SetAlpha(pressed and .14 or over and .38 or 0)
-    place(k.lock,root,17*unit,20*unit,center+k.sign*26*unit,dy-7*unit)
+    place(k.lock,root,17*unit*dock,20*unit*dock,center+k.sign*26*unit*dock,dy-7*unit)
     k.lock:SetShown(not k.enabled)
-    place(k.chain,root,88*unit,88*unit,83*unit*k.sign,-28*unit)
-    k.chain:SetRotation(k.sign*math.rad(56))
-    place(k.stay,root,73*unit,73*unit,78*unit*k.sign,26*unit)
-    k.stay:SetRotation(k.sign*math.rad(97))
+    -- The attachment on the armor is fixed. The other tracks the moving tool.
+    chain(k.chain,k.sign,47,-50,73+47*s,20-23*s)
+    chain(k.stay,k.sign,42,30,74+40*s,34-12*s)
     local title
     if fill then
         title=stopping and L("ARRÊT","WAIT") or active and "STOP" or L("REMPLIR","FILL")
+    elseif active=="stack" or (stackMode and not active) then
+        title=active=="stack" and L("EN COURS","STACKING") or L("TOUT","STACK ALL")
     else
         title=queued>0 and (L("FILE ",short and "Q " or "QUEUE ")..queued) or short and "+1" or L("LIBÉRER 1","FREE 1")
     end
-    write(k.title,tall,title,short and 12 or 17,k.enabled and cream or {.91,.88,.83},73*scale,center,dy+23*scale)
+    local labelY=s>.76 and dy+23*scale or y+4*unit*dock
+    write(k.title,tall,title,short and 12 or 17,k.enabled and cream or {.91,.88,.83},73*unit*dock,center,labelY)
+    k.title:SetAlpha(math.max(0,(s-.76)/.24))
+end
+
+local function extend()
+    return hover or overPlate or active or moving or left.down or right.down or linger>0
+end
+local function slide(dt)
+    if left.down or right.down then return end
+    if extend() then travel=reduced and 1 or math.min(1,travel+dt/.20)
+    else travel=reduced and 0 or math.max(0,travel-dt/.24) end
+end
+local function sliding()
+    if linger>0 then return true end
+    if left.down or right.down then return false end
+    if extend() then return travel<1 end
+    return travel>0
+end
+
+-- The mantle listens only for motion. Clicks through gaps still reach the game.
+local mantle
+if root.SetMouseMotionEnabled and root.SetMouseClickEnabled then
+    mantle=CreateFrame("Frame",nil,root)
+    mantle:SetFrameLevel(root:GetFrameLevel())
+    mantle:SetScript("OnEnter",function()
+        overPlate,linger=true,0
+        root:SetScript("OnUpdate",update)
+    end)
+    mantle:SetScript("OnLeave",function()
+        overPlate,linger=false,.32
+        if root:IsShown() then root:SetScript("OnUpdate",update) end
+    end)
+    mantle:SetMouseClickEnabled(false)
+    mantle:SetMouseMotionEnabled(true)
+    if mantle.SetPropagateMouseMotion then mantle:SetPropagateMouseMotion(true) end
+end
+local function wings()
+    if mantle then place(mantle,root,(142+68*travel)*unit,110*unit,0,-5*unit) end
+    paintKey(left); paintKey(right)
 end
 
 paint=function()
@@ -262,7 +373,9 @@ paint=function()
     queued=queued or 0
     short=prefs.compact
     unit=short and .62 or 1
-    span=133*unit
+    local ok,value=pcall(GetCVarBool,"reducedMotion")
+    reduced=not not (prefs.still or (ok and value))
+    if reduced then slide(0) end
     local free=view.free
     hot=free==0
     if not hot then for _,s in ipairs(shoulders) do s:Hide() end end
@@ -283,6 +396,7 @@ paint=function()
     tint(mouth,brass); tint(hearth,{1,.90,.36})
     place(fire,root,54*unit,57*unit,0,-90*unit)
     mouth:SetShown(hot); hearth:SetShown(hot); fire:SetShown(hot)
+    burn()
     local load=free and view.total>0 and math.floor((view.total-free)*12/view.total) or 0
     for i,m in ipairs(marks) do
         local radians=(i-1)*math.pi/6
@@ -310,7 +424,8 @@ paint=function()
     weight:SetSize(22*unit,40*unit)
     suspend(0)
     weight:SetDesaturated(not free)
-    paintKey(left); paintKey(right)
+    wings()
+    if sliding() then root:SetScript("OnUpdate",update) end
     tip()
 end
 
@@ -326,6 +441,7 @@ refresh=function()
     if not ns.activity() then
         local ok,v=pcall(ns.inspect)
         view=ok and v or {}
+        canStack=shifted() and hover==right.button and view.free and not view.block and ns.canRestack()
         if view.free then
             retries=0
             -- A refused drop may have no final inventory event. Recheck once
@@ -347,12 +463,17 @@ update=function(_,dt)
     if effect then
         animate(dt)
     end
-    if not effect and not due and not tipDelay then root:SetScript("OnUpdate",nil) end
+    local before=travel
+    linger=math.max(0,linger-dt)
+    slide(dt)
+    if travel~=before then wings() end
+    if not effect and not due and not tipDelay and not sliding() then root:SetScript("OnUpdate",nil) end
 end
 function ns.changed(kind,free,total,general)
     if free then view={free=free,total=total,general=general} end
     if not root:IsShown() then return end
-    if kind=="done" then refresh(); return end
+    if closePicker and (kind=="queue" or kind=="language") then closePicker() end
+    if kind=="done" or kind=="priority" then refresh(); return end
     paint()
     if kind=="release" or kind=="strike" then
         local ok,reduced=pcall(GetCVarBool,"reducedMotion")
@@ -373,15 +494,16 @@ function ns.changed(kind,free,total,general)
     end
 end
 local function onEnter(b)
-    hover=b
+    hover,linger=b,0
     tipDelay=.19
     root:SetScript("OnUpdate",update)
     refresh()
 end
 local function onLeave(b)
-    if hover==b then hover=nil; tipDelay=nil end
+    if hover==b then hover=nil; tipDelay=nil; linger=.32 end
     left.down,right.down=false,false
     left.intent,right.intent=nil,nil
+    corePress=nil
     if root:IsShown() then paint() end
 end
 local function bind(k)
@@ -390,13 +512,16 @@ local function bind(k)
     b:SetScript("OnLeave",onLeave)
     b:SetScript("OnMouseDown",function(_,mouse)
         if mouse=="LeftButton" then
-            if view.block=="wait" then refresh() end
+            if view.block=="wait" or (k==right and shifted()) then refresh() end
             k.down=true
-            k.intent=k.enabled and {stop=not not active,revision=ns.revision()} or nil
+            k.intent=k.enabled and {stop=not not active,revision=ns.revision(),stack=k==right and shifted()} or nil
             paintKey(k)
         end
     end)
-    b:SetScript("OnMouseUp",function() k.down=false; paintKey(k) end)
+    b:SetScript("OnMouseUp",function()
+        k.down=false; paintKey(k)
+        if sliding() then root:SetScript("OnUpdate",update) end
+    end)
     b:SetScript("OnClick",function(_,mouse)
         if mouse~="LeftButton" then return end
         local intent=k.intent
@@ -406,16 +531,193 @@ local function bind(k)
         -- A release can finish between mouse-down on STOP and mouse-up.
         -- Never turn that gesture into a fill or cancel a newer transaction.
         if not intent or (k==left and (intent.stop~=(not not active) or intent.revision~=ns.revision())) then return end
-        if k==right then LoadSmith_Free()
+        if k==right and intent.stack~=shifted() then return end
+        if closePicker then closePicker() end
+        if intent.stack then
+            if not active and intent.revision==ns.revision() then ns.restack() end
+        elseif k==right then LoadSmith_Free()
         elseif intent.stop then SlashCmdList.LOADSMITH("stop")
         else LoadSmith_Fill() end
     end)
 end
+-- A paged set of hanging tablets. Build once on first use. Only the opaque
+-- centers of the controls accept clicks, never the frame or its outer tips.
+do
+    local panel, items, page, perPage, pages, chosen
+    local function text(parent,align)
+        local t=parent:CreateFontString(nil,"OVERLAY")
+        t:SetJustifyH(align or "CENTER")
+        t:SetWordWrap(false)
+        t:SetShadowOffset(1,-1)
+        t:SetShadowColor(.01,.015,.025,1)
+        return t
+    end
+    local function fit(parent,t,str,size,width,x,color)
+        if not t:SetFont(media..tall..".ttf",size,"") then t:SetFont(STANDARD_TEXT_FONT,size,"") end
+        t:SetTextColor(unpack(color))
+        t:SetWidth(0)
+        t:SetText(str)
+        -- Remove whole UTF-8 characters. The tooltip keeps the full name.
+        local cut=str
+        while #cut>0 and t:GetStringWidth()>width-1 do
+            cut=cut:gsub(".[\128-\191]*$","")
+            t:SetText(cut.."...")
+        end
+        place(t,parent,width,size+6,x,0)
+    end
+    local function plateAt(parent)
+        local t=parent:CreateTexture(nil,"BACKGROUND")
+        t:SetTexture(media.."Tablet.tga")
+        return t
+    end
+    local function glowKey(b,over)
+        b.title:SetTextColor(unpack(over and aqua or b.selected and brass or cream))
+        if b.plate then b.plate:SetAlpha((b.selected or over) and 1 or .86) end
+    end
+    local function hideTip(b)
+        if GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end
+    closePicker=function()
+        if not items then return end
+        items=nil
+        panel:Hide()
+        for _,b in ipairs(panel.rows) do hideTip(b); b.id,b.fullName=nil,nil end
+    end
+    local function apply(id)
+        closePicker()
+        if not ns.setPriority(id) then
+            print("|cffffc86aLoadSmith|r  "..L("Sacs modifiés. Rouvre le choix.","Bags changed. Reopen the picker."))
+        end
+    end
+    local function control(suffix,action)
+        local b=CreateFrame("Button","LoadSmithPick"..suffix,panel)
+        b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        b.title=text(b)
+        b:SetScript("OnEnter",function(self)
+            glowKey(self,true)
+            if self.fullName and self.title:GetText()~=self.fullName and GameTooltip then
+                GameTooltip:SetOwner(self,"ANCHOR_TOP")
+                GameTooltip:SetText(self.fullName)
+                GameTooltip:Show()
+            end
+        end)
+        b:SetScript("OnLeave",function(self) glowKey(self,false); hideTip(self) end)
+        b:SetScript("OnClick",function(self,key)
+            if not items or not self:IsVisible() then return end
+            if key=="RightButton" or ns.activity() then closePicker()
+            elseif key=="LeftButton" then action(self) end
+        end)
+        return b
+    end
+    local function draw()
+        local w=panel:GetWidth()
+        local inside=math.floor(w*.77)
+        local function footer(b,x,width,str,visible)
+            b:SetShown(visible)
+            if not visible then return end
+            place(b,panel,width,27,x,17*(perPage+1))
+            fit(b,b.title,str,15,width-2,0,b.selected and brass or cream)
+        end
+        local title=L("DIVISER EN PRIORITÉ","SPLIT FIRST")
+        fit(panel,panel.heading,title.."    "..page.." / "..pages,16,inside-44,-6,brass)
+        at(panel.heading,panel,-6,-17*(perPage+1))
+        for i,b in ipairs(panel.rows) do
+            local item=i<=perPage and items[(page-1)*perPage+i]
+            hideTip(b)
+            b:SetShown(not not item)
+            b.fullName,b.id=nil,nil
+            if item then
+                b.id,b.fullName=item.id,item.name
+                b.selected=item.id==chosen
+                place(b,panel,inside,28,0,(2*i-perPage-1)*17)
+                place(b.plate,b,w,39,0,0)
+                local x=inside/2
+                place(b.icon,b,22,22,14-x,0)
+                b.icon:SetTexture(item.icon or media.."Coal.tga")
+                fit(b,b.title,item.name,16,inside-92,-7,cream)
+                fit(b,b.qty,"+"..item.units,14,46,x-25,aqua)
+                b.mark:SetShown(b.selected)
+                place(b.mark,b,12,12,33-x,0)
+                glowKey(b,b:IsMouseOver())
+            end
+        end
+        panel.auto.selected=chosen==nil
+        footer(panel.auto,0,inside-74,L("Auto · Nourriture et boissons","Auto · Food and drink"),true)
+        footer(panel.back,17-inside/2,32,"<",page>1)
+        footer(panel.next,inside/2-17,32,">",page<pages)
+    end
+    local function init()
+        panel=CreateFrame("Frame","LoadSmithPicker",root)
+        panel:Hide()
+        panel:EnableMouse(false)
+        panel:SetClampedToScreen(true)
+        panel.header,panel.footer=plateAt(panel),plateAt(panel)
+        panel.heading=text(panel)
+        panel.empty, panel.message=plateAt(panel),text(panel)
+        panel.rows={}
+        for i=1,4 do
+            local b=control(i,function(row) if row.id then apply(row.id) end end)
+            b.title:SetJustifyH("LEFT")
+            b.plate=plateAt(b)
+            b.icon=b:CreateTexture(nil,"ARTWORK")
+            b.icon:SetTexCoord(.07,.93,.07,.93)
+            b.mark=b:CreateTexture(nil,"ARTWORK")
+            b.mark:SetTexture(media.."Coal.tga")
+            b.qty=text(b,"RIGHT")
+            panel.rows[i]=b
+        end
+        panel.auto=control("Auto",function() apply(nil) end)
+        panel.back=control("Prev",function() page=page-1; draw() end)
+        panel.next=control("Next",function() page=page+1; draw() end)
+        panel.close=control("Close",closePicker)
+    end
+    togglePicker=function()
+        if items then closePicker(); return end
+        if moving or ns.activity() or not root:IsShown() then return end
+        local list=ns.priorities()
+        if not list then
+            print("|cffffc86aLoadSmith|r  "..L("Choix indisponible. Vérifie tes sacs.","Selection unavailable. Check your bags."))
+            return
+        end
+        if not panel then init() end
+        items,chosen=list,ns.priority()
+        local cx,cy=root:GetCenter()
+        local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
+        local room=math.max(cy,sh-cy)
+        perPage=math.max(1,math.min(4,#items,math.floor((room-59*unit-14)/34)-2))
+        page,pages=1,math.max(1,math.ceil(#items/perPage))
+        for i,r in ipairs(items) do if r.id==chosen then page=math.ceil(i/perPage); break end end
+        local w,h=math.min(344,sw-8),34*(perPage+2)+6
+        local gap=math.min(149*unit,math.max(0,room-h-5))
+        place(panel,root,w,h,0,(cy>sh-cy and 1 or -1)*(gap+h/2))
+        local y=17*(perPage+1)
+        place(panel.header,panel,w,39,0,-y)
+        place(panel.footer,panel,w,39,0,y)
+        place(panel.close,panel,28,26,math.floor(w*.38)-15,-y)
+        fit(panel.close,panel.close.title,"X",15,21,0,cream)
+        local empty=#items==0
+        panel.empty:SetShown(empty); panel.message:SetShown(empty)
+        if empty then
+            place(panel.empty,panel,w,39,0,0)
+            fit(panel,panel.message,L("Aucune pile à diviser","No eligible stacks"),15,w*.7,0,cream)
+        end
+        draw()
+        panel:Show()
+        tip()
+    end
+end
+
+
 bind(left); bind(right)
 core:RegisterForDrag("LeftButton")
 core:SetScript("OnEnter",onEnter)
 core:SetScript("OnLeave",onLeave)
+core:SetScript("OnMouseDown",function(_,mouse)
+    corePress=mouse=="LeftButton" and {shift=shifted(),revision=ns.revision()} or nil
+end)
 core:SetScript("OnDragStart",function()
+    corePress=nil
+    closePicker()
     moving=true; tip(); root:StartMoving()
 end)
 local function finishMove()
@@ -430,7 +732,13 @@ local function finishMove()
 end
 core:SetScript("OnDragStop",finishMove)
 core:SetScript("OnClick",function(_,mouse)
-    if not moving then ns.command(mouse=="RightButton" and "hide" or "compact") end
+    local press=corePress
+    corePress=nil
+    if moving then return end
+    if mouse=="RightButton" then ns.command("hide"); return end
+    if not press or mouse~="LeftButton" or press.shift~=shifted() then return end
+    if not press.shift then ns.command("compact")
+    elseif not active and press.revision==ns.revision() then togglePicker(); tip() end
 end)
 position=function()
     local function coordinate(v,default)
@@ -449,12 +757,14 @@ local function show()
 end
 function ns.command(cmd)
     if not prefs then return end
+    closePicker()
     if cmd=="hide" or cmd=="cacher" then
         finishMove()
         prefs.hidden=true
         hover,due,tipDelay=nil,nil,nil
+        overPlate,travel,linger,corePress=false,0,0,nil
         left.intent,right.intent,left.down,right.down=nil,nil,nil,nil
-        stopEffects()
+        stopEffects(); extinguish()
         root:SetScript("OnUpdate",nil)
         root:Hide()
         print(L("|cffffc86aLoadSmith|r  /loadsmith pour rouvrir.","|cffffc86aLoadSmith|r  /loadsmith to reopen."))
@@ -494,11 +804,24 @@ events:SetScript("OnEvent",function(_,event,addon)
         end
         for _,name in ipairs({"PLAYER_ENTERING_WORLD","BAG_UPDATE_DELAYED","PLAYER_EQUIPMENT_CHANGED",
             "ITEM_LOCK_CHANGED","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","CURSOR_CHANGED",
-            "UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","UPDATE_BINDINGS","PLAYER_ALIVE","PLAYER_DEAD"}) do
+            "UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","UPDATE_BINDINGS","PLAYER_ALIVE","PLAYER_DEAD","MODIFIER_STATE_CHANGED","CVAR_UPDATE"}) do
             pcall(events.RegisterEvent,events,name)
         end
         if not prefs.hidden then show() end
     elseif root:IsShown() then
+        if event=="CVAR_UPDATE" then
+            if type(addon)=="string" and addon:lower()=="reducedmotion" then stopEffects(); paint() end
+            return
+        end
+        if event=="MODIFIER_STATE_CHANGED" then
+            if hover==right.button or hover==core then
+                if right.intent and right.intent.stack~=shifted() then right.intent=nil end
+                if corePress and corePress.shift~=shifted() then corePress=nil end
+                refresh()
+            end
+            return
+        end
+        if event~="UPDATE_BINDINGS" then closePicker() end
         if event=="UI_SCALE_CHANGED" or event=="DISPLAY_SIZE_CHANGED" then position() end
         if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
             refresh()
