@@ -1,6 +1,6 @@
 # Fixes and recovery
 
-**LoadSmith 3.0.0** · [Regression tests](https://github.com/LML-Studio/LoadSmith/tree/main/tests) · [Report history](https://github.com/LML-Studio/LoadSmith/issues)
+**LoadSmith 3.0.0** · [Regression tests](https://github.com/LML-Studio/LoadSmith/tree/v3.0.0/tests) · [Report history](https://github.com/LML-Studio/LoadSmith/issues)
 
 ## What changed
 
@@ -23,6 +23,12 @@ The four problems below were reproduced in simulation before the fixes. The corr
 ## How to read the priority
 
 Value ranges from 1 for polish to 5 for item integrity. Effort ranges from 1 for a small local change to 5 for a redesign, including verification. Double the value and subtract effort. **P1** starts at 8, **P2** covers 4–7 and **P3** covers 3 or less. These are estimates for planning. They say nothing about how often a problem happens.
+
+## In review · Forge preview
+
+The [draft pull request](https://github.com/LML-Studio/Loadsmith/pull/6) adds a community-requested choice of which item to split first. The same preview introduces **Stack All**, an animated full-inventory signal, tools that extend on hover and earlier checks for confirmed transfers. These changes are separate from the four release fixes above. [See the gestures and their limits](Forge-preview.md).
+
+**Protect deliberate splits.** Plain **Free 1** still returns only tracked singles. Shift-clicking the right tool can also merge stacks you separated yourself. Choosing a preferred item for **Fill** does not exclude other items from **Stack All**.
 
 ## Ideas under discussion
 

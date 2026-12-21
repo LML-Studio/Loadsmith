@@ -32,6 +32,14 @@ The ZIP contains **27 files** in one folder. Expect three manifests, two Lua fil
 
 [See the source review checklist and reusable AI prompt](https://github.com/LML-Studio/LoadSmith/blob/main/docs/Review.md)
 
+## Identify the Forge preview
+
+The [preview under review](https://github.com/LML-Studio/Loadsmith/pull/6) shares the 3.0.0 version number. Its AddOns notes begin with **LOCAL TEST**. The preview folder contains **28 files**, including `Media/Embers.tga`. The published release contains 27. The checksum above applies only to the published ZIP.
+
+If you are reviewing the [preview code](https://github.com/LML-Studio/Loadsmith/commit/317387f560a79e411aacf97fc994a359dfe1b5b8), finish pending transfers and close the game before switching builds. Keep a backup of your current addon and per-character settings. Replace the complete `LoadSmith` folder with the single reviewed folder of that name. The game only needs the addon folder. Keep the project’s documentation and tests outside `AddOns`.
+
+**To return to the release**, close the game, move the preview folder outside `AddOns` and extract a fresh copy of the published ZIP. The builds share the same per-character save. Leave it in place and check your inventory before using **Fill**. Replacing the addon cannot undo a merge or recreate a manually separated stack. [What to check in the preview](Forge-preview.md)
+
 ## Upgrading to LoadSmith 3
 
 **Moving from version 1 or 2?** The addon folder, saved variable and keybinding IDs have changed. The new addon does not import older preferences, bindings or tracked singles automatically.

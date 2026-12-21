@@ -35,9 +35,39 @@ Before switching from an earlier major version, finish any merges you need and n
 
 </details>
 
+## Forge preview
+
+**[Explore the pull request](https://github.com/LML-Studio/Loadsmith/pull/6) · [Player guide](https://github.com/LML-Studio/Loadsmith/wiki/Forge-preview) · [How it works](docs/Forge-engineering.md)**
+
+The tools tuck against the armor until you move the pointer over it. At zero measured openings, fire rolls across the shoulders. Free a slot and the dial cools to turquoise. These changes are available on the review branch. The **3.0.0 download above** keeps the original controls and artwork.
+
+<a href="docs/images/forge/preview.gif"><img src="docs/images/forge/preview.gif" alt="Animated simulation. The full forge lights up, both tools unfold on hover, a release opens one slot and Fill returns the count to zero." width="520"></a>
+
+*Eight-second simulation with the addon's Lua and art.* [Compact](docs/images/forge/compact.gif) · [Français](docs/images/forge/fr.gif) · [Français compact](docs/images/forge/compact-fr.gif) · [Still image](docs/images/forge/open.png)
+
+| Want to… | In the preview |
+| --- | --- |
+| Use cloth before food | **Shift-click the dial** and choose Cloth. Press Fill when ready. Auto restores food and drink first. |
+| Pick up one drop | **Click Free 1** as usual. Only a tracked single can move. Three presses can request three openings. |
+| Consolidate partial stacks | **Shift-click Free 1** to use Stack All. This includes items you split by hand. A partial transfer can fill a stack without opening a slot. |
+
+<details>
+<summary><b>See the two Shift gestures</b> · item selection and Stack All</summary>
+
+<img src="docs/images/forge/picker.png" width="410" alt="Split First, with Cloth selected and fifteen spare units"> <img src="docs/images/forge/stack.png" width="410" alt="Stack All with the warning that manually separated items are included">
+
+*Simulated screens. The picker uses placeholder icons.* The two cloth stacks hold 12 and 5. Keeping one in each leaves **15** units available to split. The picker remembers the choice for this character. Select **Auto** to clear it.
+
+</details>
+
+<details>
+<summary><b>Watch the released 3.0.0 controls</b> · three quick presses, then Fill</summary>
+
 ![Simulated English forge. Three presses queue three merges. The dial advances from full to three free slots, then Fill returns it to zero.](docs/images/LoadSmith.gif)
 
 *English simulation of the addon's Lua and artwork. Three quick presses, three confirmed openings, then a new Fill request.* [Open GIF](docs/images/LoadSmith.gif) · [View a still](docs/images/anatomy.png)
+
+</details>
 
 ## Make room before you loot
 
@@ -68,7 +98,7 @@ Start with three empty general slots, no empty special slots and one eligible st
 
 The four pieces stay in your bags. The manual single stays separate. If you pick up loot or sort bags mid-transfer, the outcome can change. [How tracking works](https://github.com/LML-Studio/LoadSmith/wiki/Inventory)
 
-## Controls
+## Controls in the 3.0.0 download
 
 Bind **Fill bags** and **Free one slot** in the game’s keybinding menu under **LoadSmith**. Neither action claims a default key. Click the dial to fold, drag it to move, or right-click to hide. Use `/loadsmith` to reopen. There is no minimap button.
 
@@ -112,13 +142,15 @@ Free 1 needs a tracked single, an unchanged original stack and room for the item
 <details>
 <summary><b>What runs while I play?</b></summary>
 
-Inventory events refresh the display. The transfer loop runs only for an explicit request. Short effects and deferred repaints release their update handler when settled. Hiding removes the forge's mouse targets and visual updates. Use Stop to cancel outstanding work. Per-character preferences and confirmed marks survive reloads. Queued moves do not resume after a reload.
+Inventory events refresh the display. The transfer loop runs only for an explicit request. In the preview, the full-bag fire runs a separate visual timer while shown. Short effects and deferred repaints release their update handler when settled. Hiding removes the forge's mouse targets and visual updates. Use Stop to cancel outstanding work. Per-character preferences and confirmed marks survive reloads. Queued moves do not resume after a reload.
 
 </details>
 
 [Browse the guide in this repository](docs/guide/Home.md) · [Safe review checklist](docs/Review.md)
 
 ## Inside the forge
+
+[**Preview engineering notes**](docs/Forge-engineering.md) explain the two merge rules, faster confirmation checks and the folding controls. The player reported a positive first run on Forever. Timings, screenshots and detailed regression results come from simulations. [What still needs a live check](https://github.com/LML-Studio/Loadsmith/wiki/Validation)
 
 [**How a slot changes hands**](docs/Engineering.md) traces three presses through the queue. [Run the 20 regression tests](tests/README.md) · [Original engineering review](https://github.com/LML-Studio/LoadSmith/pull/5) · [Field notes](docs/guide/Field-notes.md)
 
@@ -131,9 +163,9 @@ Inventory events refresh the display. The transfer loop runs only for an explici
 | [A drop is refused](https://github.com/LML-Studio/LoadSmith/issues/3) | The forge refreshes under a stationary pointer. Once the action is available, one fresh click suffices. |
 | [A numpad operator has three modifiers](https://github.com/LML-Studio/LoadSmith/issues/4) | The hint uses a short label such as `C-S-ALT-NUM*`. The assigned key stays unchanged. |
 
-[Inventory engine](LoadSmith/LoadSmith.lua) · [HUD and input](LoadSmith/Forge.lua) · [Keybindings](LoadSmith/Bindings.xml) · [Compatibility and validation](https://github.com/LML-Studio/LoadSmith/wiki/Validation)
+[3.0.0 engine](https://github.com/LML-Studio/Loadsmith/blob/v3.0.0/LoadSmith/LoadSmith.lua) · [3.0.0 forge](https://github.com/LML-Studio/Loadsmith/blob/v3.0.0/LoadSmith/Forge.lua) · [Keybindings](LoadSmith/Bindings.xml) · [Compatibility and validation](https://github.com/LML-Studio/LoadSmith/wiki/Validation)
 
-**LoadSmith 3.0.0** targets WoW Forever, Interface 16001. All 20 regression tests, 50 inventory scenarios and 51 forge checks passed on the extracted ZIP in simulation. Build **1.60.1.71542** is the reference for the earlier installation. Native 3.0.0 input, timing, display and saved settings still need playtesting.
+**LoadSmith 3.0.0** targets WoW Forever, Interface 16001. All 20 regression tests, 50 inventory scenarios and 51 forge checks passed on the extracted ZIP in simulation. The preview was tried on Forever **1.60.1.71542**. The original release checks were offline. The later preview smoke test did not establish individual results for input, timing, display or saved settings.
 
 The bundled fonts retain their SIL Open Font Licenses. [Barlow Condensed](LoadSmith/Media/BarlowCondensed-OFL.txt) · [Cinzel Decorative](LoadSmith/Media/CinzelDecorative-OFL.txt)
 
