@@ -1,0 +1,64 @@
+# Inventory and queue
+
+**Fill** and **Free 1** use the same transfer engine. The forge observes it, shows forecasts and forwards player actions. The engine chooses one pair of slots at a time. It discards the rest of the plan after each move.
+
+## How a slot is chosen
+
+1. **Measure capacity.** Read the backpack and equipped bags, up to bag ID 5. Count each bag’s contents and compare the empty count with its reported free slots. Bank tabs, other characters, equipped armor and virtual storage are outside the scan.
+2. **Find supply.** A stack of four offers at most three units. The original stack must keep at least one. Food and drink come first, then other eligible stacks. The engine skips candidates with locks, quest or loot indicators, inconsistent stack limits or missing required details.
+3. **Reserve specialized space.** An ordinary bag can take a general assignment. For a specialized destination, the engine checks same-bag compatibility, a matching item-family mask or the reagent flag for a zero-mask fifth bag. An unknown destination mask prevents a split into that bag.
+4. **Choose one transfer.** When two specialized bags compete for the same material, the planner can move a reservation to an alternative compatible source. Only the selected pair is sent to the game.
+
+**Example.** One ordinary slot and one herb slot are open. You have a two-piece stack of food and a two-piece stack of compatible herbs. The planner can reserve the herb slot for herbs and split food into the ordinary slot. If only food remains and only the herb slot is empty, Fill can finish with **1 FREE · 0 GENERAL**.
+
+## What makes a single eligible to return
+
+A confirmed split records the new single’s unique identity, its original stack’s identity, both physical slots, both bag identities, the item ID and binding state. On release, the engine also checks that the single still has quantity one, the links match, both items qualify and the parent has room.
+
+**Tracked** in `/fb status` counts matching records. **Mergeable** in the tool preview also accounts for locks, eligibility and remaining room in each original stack. Two tracked singles sharing one remaining spot in their parent can open only one slot.
+
+General openings take precedence over specialized ones. The engine does not search for identical-looking manual singles to replace a lost record. Sorting bags, moving a stack, replacing a bag or temporarily losing sight of a slot can break tracking. A later scan can discard the record. Reassembling those stacks may require manual work.
+
+## One outstanding move
+
+```mermaid
+flowchart TD
+    A[Player requests Fill or Free 1] --> B[Scan and choose one pair]
+    B -->|No eligible pair| Z[Idle]
+    B -->|Pair available| C[Recheck slots and cursor]
+    C -->|Ready| D[Request one transfer]
+    C -->|Blocked| Z
+    D --> E[Wait for bag updates]
+    E -->|Refusal, mismatch or timeout| H[Halt and inspect bags]
+    E -->|Consistent result| F[Update tracking and display]
+    F -->|More work requested| B
+    F -->|Finished or stopped| Z
+```
+
+The engine rechecks combat, cursor and slot state before pickup. It compares cursor type, item ID and link, plus the source location when available. During a transfer it polls the two endpoints at roughly 80 ms intervals, then scans the bags again. Confirmation checks the expected one-unit change, the resulting single or emptied slot, bag identities and other item counts and identities.
+
+The timeout is **four seconds per submitted move**. The engine can abandon an uncertain result without recording it, even if the game applies that move later. It does not automatically resubmit it. Locks can delay a subsequent attempt beyond the timeout.
+
+![Three Free 1 presses and three separate confirmations in the simulated inventory](../images/transfer.png)
+
+## Queue rules
+
+| Input or event | Result |
+| --- | --- |
+| Three rapid releases while idle | First request starts. Two more wait. Each requires its own confirmed merge. |
+| Free 1 during Fill | Stops further splits and requests a merge after the outstanding move settles. |
+| Stop during a transfer | Clears future work. The already requested move can still complete. |
+| Enter combat or leave the world | Cancels the run. Check inventory before starting another. |
+| Another bag change during confirmation | A detected mismatch halts the queue. Inspect both endpoints. |
+| Reload or login | Only saved tracking and preferences can return. Pending work never resumes automatically. |
+
+## Source map
+
+| Responsibility | Implementation |
+| --- | --- |
+| Bag measurement and supply planning | [Scan](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L91) · [Reservations](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L160) |
+| Release tracking and confirmation | [Tracking](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L214) · [Settlement](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L240) |
+| Cursor checks and queue | [Transfer](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L288) · [Progress](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L365) · [Requests](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L417) |
+| Display, input and sleep | [Forge](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/Forge.lua#L254) · [Refresh](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/Forge.lua#L312) · [Bindings](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/Bindings.xml) |
+
+[Home](Home.md) · [Controls](Controls.md) · [Validation](Validation.md)
