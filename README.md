@@ -2,7 +2,7 @@
 
 Fill your bags for [Warplate of Burden’s +10 Strength condition](https://foreverchanges.pro/item/278452/warplate-of-burden). **Free one slot per press** when loot drops.
 
-<a href="https://github.com/LML-Studio/LoadSmith/releases/download/v3.0.0/LoadSmith-3.0.0.zip"><img alt="Download the installable LoadSmith 3.0.0 ZIP for WoW Forever" src="docs/images/download.png" width="340" align="middle"></a>   <a href="https://github.com/LML-Studio/LoadSmith/releases/download/v3.0.0/LoadSmith-3.0.0.zip"><b>WoW Forever · 1.15 MiB</b></a>  ·  <a href="https://github.com/LML-Studio/LoadSmith/releases/tag/v3.0.0">Release notes</a>
+<a href="https://github.com/LML-Studio/LoadSmith/releases/download/v3.0.0/LoadSmith-3.0.0.zip"><img alt="Download the installable LoadSmith 3.0.0 ZIP for WoW Forever" src="docs/images/download-v3.0.0.png" width="340" align="middle"></a>   <a href="https://github.com/LML-Studio/LoadSmith/releases/download/v3.0.0/LoadSmith-3.0.0.zip"><b>WoW Forever · 1.15 MiB</b></a>  ·  <a href="https://github.com/LML-Studio/LoadSmith/releases/tag/v3.0.0">Release notes</a>
 
 1. **Install** with WoW closed. Extract the ZIP into `_forever_/Interface/AddOns/`. Check for **`LoadSmith/LoadSmith.toc`**. [Upgrading from an earlier version?](docs/guide/Installation.md#upgrading-to-loadsmith-3)
 2. **Open** Forever, enable **LoadSmith** and type **`/loadsmith`** or **`/lsm`**. Leave combat and empty your cursor.
