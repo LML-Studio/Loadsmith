@@ -1,4 +1,4 @@
--- In-memory inventory for the public 3.0.0 probes. Only models APIs used here.
+-- In-memory inventory for the public probes. Only models APIs used here.
 F={bags={}, moves={}, delay=.18, attempts=0, now=0, chat={}, serial=0}
 NUM_BAG_SLOTS=4
 local function bag(b)
@@ -71,7 +71,10 @@ function C_Item.GetItemFamily(link) return link:find("item:101:",1,true) and 32 
 bit={band=function(a,b) assert(a==32); return b==32 and 32 or 0 end}
 C_Container={}
 local C=C_Container
-function C.GetContainerNumSlots(b) return bag(b).size end
+function C.GetContainerNumSlots(b)
+    F.scans=(F.scans or 0)+1
+    return bag(b).size
+end
 function C.GetContainerNumFreeSlots(b) return F.free(b),bag(b).mask end
 function C.ContainerIDToInventoryID(b) return 20+b end
 function C.GetContainerItemID(b,s) local r=bag(b)[s]; return r and r.id end
@@ -79,26 +82,41 @@ function C.GetContainerItemQuestInfo() return {isQuestItem=false,isActive=false}
 function C.GetContainerItemInfo(b,s)
     local r=bag(b)[s]
     if r then return {itemID=r.id,stackCount=r.count,isLocked=r.locked,
-        isBound=false,hasLoot=false,hyperlink=r.link} end
+        isBound=r.bound or false,hasLoot=false,hyperlink=r.link} end
 end
 local function requireMove(condition)
     if not condition then F.violation="invalid or overlapping transfer"; error(F.violation) end
 end
-local function lift(b,s,split)
+local function lift(b,s,amount)
     local r=bag(b)[s]
     requireMove(not F.cursor and not F.pending and r and not r.locked)
-    requireMove(split and r.count>1 or not split and r.count==1 and r.parent)
+    local bulk=F.ns.activity()=="stack"
+    if bulk then
+        -- The test must explicitly allow a general merge. Ordinary fixtures
+        -- still reject every untracked pickup, including a wrong mode switch.
+        requireMove(F.allowStack and (not amount or
+            (amount>0 and amount<r.count and amount==math.floor(amount))))
+    elseif amount then
+        requireMove(amount==1 and r.count>1)
+    else
+        requireMove(r.count==1 and r.parent)
+    end
     F.attempts=F.attempts+1
-    F.cursor={kind="item",item=r,id=r.id,link=r.link,b=b,s=s,split=split}
+    F.cursor={kind="item",item=r,id=r.id,link=r.link,b=b,s=s,
+        split=amount~=nil,bulk=bulk and (amount or r.count)}
 end
-function C.SplitContainerItem(b,s,n) requireMove(n==1); lift(b,s,true) end
+function C.SplitContainerItem(b,s,n) requireMove(type(n)=="number"); lift(b,s,n) end
 function C.PickupContainerItem(b,s)
     local op=F.cursor
-    if not op then return lift(b,s,false) end
+    if not op then return lift(b,s) end
     if F.deny=="drop" then return end
     local dest=bag(b)[s]
     requireMove(op.item and (bag(b).mask==0 or C_Item.GetItemFamily(op.link)==bag(b).mask))
-    if op.split then requireMove(not dest)
+    if op.bulk then
+        requireMove(dest and dest~=op.item and not dest.locked and dest.id==op.id
+            and dest.link==op.link and dest.bound==op.item.bound and dest.count+op.bulk<=20)
+        op.recipient=dest
+    elseif op.split then requireMove(not dest)
     else requireMove(dest and not dest.locked and dest.guid==op.item.parent and dest.count<20) end
     op.dstBag,op.dstSlot,op.ready=b,s,F.now+F.delay
     op.item.locked=true
@@ -107,7 +125,12 @@ function C.PickupContainerItem(b,s)
 end
 local function confirm(op)
     local b,s=op.dstBag,op.dstSlot
-    if op.split then
+    if op.bulk then
+        requireMove(bag(b)[s]==op.recipient and bag(op.b)[op.s]==op.item)
+        op.recipient.count=op.recipient.count+op.bulk
+        op.item.count=op.item.count-op.bulk
+        if op.item.count==0 then bag(op.b)[op.s]=nil end
+    elseif op.split then
         op.item.count=op.item.count-1
         F.put(b,s,op.id,1).parent=op.item.guid
     else

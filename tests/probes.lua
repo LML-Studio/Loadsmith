@@ -1,4 +1,4 @@
--- Exercise the 3.0.0 release with fresh game globals for each case.
+-- Exercise the checked-out build with fresh game globals for each case.
 local controls = {}
 
 local function start(slots, amount)
@@ -364,6 +364,228 @@ function controls.command_identity()
     assert(LoadSmithDB.language == "en" and LoadSmithForge:IsShown())
     command("status")
     checkChat("LoadSmith")
+end
+
+local function shiftedClick(button)
+    F.setShift(true)
+    assert(F.click(button))
+    F.setShift(false)
+end
+
+function controls.priority_picker_and_auto()
+    F.bag(0, 6)
+    local food = F.put(0, 1, 200, 7)
+    local cloth = F.put(0, 2, 100, 3)
+    F.record()
+    F.login()
+    shiftedClick(LoadSmithCore)
+    assert(LoadSmithPicker:IsVisible() and LoadSmithPick1.id == 100)
+    assert(LoadSmithPick1.qty:GetText() == "+2" and F.click(LoadSmithPick1))
+    assert(LoadSmithDB.priority == 100 and F.attempts == 0)
+    F.click(LoadSmithFill)
+    F.settle()
+    assert(#F.moves == 4 and cloth.count == 1 and food.count == 5)
+    for i, id in ipairs({100, 100, 200, 200}) do assert(F.moves[i].id == id) end
+    for i = 1, 4 do LoadSmith_Free() end
+    F.settle()
+    shiftedClick(LoadSmithCore)
+    F.click(LoadSmithPickAuto)
+    assert(not LoadSmithDB.priority)
+    LoadSmith_Fill()
+    F.settle()
+    assert(cloth.count == 3 and food.count == 3)
+end
+
+function controls.priority_rechecks_stale_row()
+    F.bag(0, 3)
+    F.put(0, 1, 200, 5)
+    local cloth = F.put(0, 2, 100, 5)
+    F.record()
+    F.login()
+    shiftedClick(LoadSmithCore)
+    assert(LoadSmithPick1.id == cloth.id)
+    cloth.locked = true
+    F.click(LoadSmithPick1)
+    assert(not LoadSmithDB.priority and not LoadSmithPicker:IsShown())
+    assert(F.attempts == 0)
+    LoadSmith_Fill()
+    F.settle()
+    assert(#F.moves == 1 and F.moves[1].id == 200 and cloth.count == 5)
+end
+
+local function manualStacks(...)
+    local counts = {...}
+    F.bag(0, #counts)
+    for i, n in ipairs(counts) do F.put(0, i, 200, n) end
+    F.record()
+    F.login()
+    return F.bags[0]
+end
+local function stackAll()
+    F.allowStack = true
+    shiftedClick(LoadSmithFree)
+end
+
+function controls.tracked_return_then_manual_cleanup()
+    F.bag(0, 4)
+    local manual = F.put(0, 2, 200, 1)
+    local parent = F.put(0, 1, 200, 6)
+    F.record()
+    F.login()
+    LoadSmith_Fill()
+    F.settle()
+    F.click(LoadSmithFree)
+    F.settle()
+    assert(F.free() == 1 and parent.count == 5 and F.bags[0][2] == manual)
+    F.setShift(true)
+    LoadSmith_Free() -- a shifted keybinding still calls the ordinary handler
+    F.setShift(false)
+    F.settle()
+    assert(parent.count == 6 and F.bags[0][2] == manual and F.free() == 2)
+    F.click(LoadSmithFree)
+    assert(F.attempts == 4 and not next(LoadSmithDB.units))
+    stackAll()
+    F.settle()
+    assert(parent.count == 7 and F.free() == 3 and F.attempts == 5)
+end
+
+function controls.partial_then_whole_stack()
+    manualStacks(12, 12, 12)
+    stackAll()
+    assert(F.ns.activity() == "stack" and F.pending.bulk == 8)
+    F.tick(.21)
+    assert(#F.moves == 1 and F.free() == 0 and F.pending.bulk == 4)
+    F.settle()
+    local sizes = {}
+    for i = 1, 3 do
+        local slot = F.bags[0][i]
+        if slot then sizes[slot.count] = true end
+    end
+    assert(sizes[20] and sizes[16] and F.free() == 1 and #F.moves == 2)
+    assert(not next(LoadSmithDB.units))
+end
+
+function controls.stack_ignores_conflicts()
+    F.bag(0, 4)
+    F.put(0, 1, 200, 4)
+    F.put(0, 2, 200, 4).bound = true
+    F.put(0, 3, 200, 4).link = "item:200:9"
+    F.put(0, 4, 200, 4).locked = true
+    F.record()
+    F.login()
+    stackAll()
+    F.settle()
+    assert(F.attempts == 0 and F.free() == 0)
+end
+
+function controls.stack_stop_and_no_overlap()
+    manualStacks(2, 3, 4)
+    stackAll()
+    assert(F.pending and F.attempts == 1)
+    LoadSmith_Free()
+    LoadSmith_Fill()
+    stackAll()
+    assert(F.ns.activity() == "stack" and F.attempts == 1)
+    F.click(LoadSmithFill) -- Stop
+    F.settle()
+    assert(F.attempts == 1 and #F.moves == 1 and F.free() == 1)
+end
+
+function controls.modifier_flip_cancels_press()
+    manualStacks(2, 3)
+    local b = LoadSmithFree
+    F.hover(b)
+    F.setShift(true)
+    b.scripts.OnMouseDown(b, "LeftButton")
+    F.setShift(false)
+    F.setShift(true)
+    b.scripts.OnMouseUp(b, "LeftButton")
+    b.scripts.OnClick(b, "LeftButton")
+    F.setShift(false)
+    F.settle()
+    assert(F.attempts == 0)
+    stackAll()
+    F.settle()
+    assert(F.attempts == 1 and F.free() == 1)
+end
+
+function controls.fast_updates_still_require_confirmation()
+    start(3, 4)
+    F.delay = .04
+    LoadSmith_Fill()
+    for i = 1, 10 do
+        F.event("ITEM_LOCK_CHANGED", 0, 1)
+        F.event("BAG_UPDATE_DELAYED")
+    end
+    F.tick(.025)
+    assert(F.attempts == 1 and F.free() == 2 and not next(LoadSmithDB.units))
+    F.tick(.025)
+    assert(F.attempts == 2 and #F.moves == 1 and F.free() == 1)
+    F.settle()
+    assert(#F.moves == 2 and F.ns.inspect().release == 2)
+end
+
+function controls.no_events_uses_fallback()
+    start(3, 4)
+    F.delay = .04
+    local send = F.event
+    F.event = function(name, ...)
+        if name ~= "ITEM_LOCK_CHANGED" and name ~= "BAG_UPDATE_DELAYED" then send(name, ...) end
+    end
+    LoadSmith_Fill()
+    F.tick(.05)
+    assert(#F.moves == 1 and F.attempts == 1)
+    F.settle()
+    assert(#F.moves == 2 and F.free() == 0 and F.ns.inspect().release == 2)
+end
+
+function controls.hover_grace_and_retraction()
+    start(3, 4)
+    local folded = LoadSmithFree:GetWidth()
+    F.hover(LoadSmithCore)
+    F.tick(.10)
+    local moving = LoadSmithFree:GetWidth()
+    F.tick(.15)
+    local open = LoadSmithFree:GetWidth()
+    assert(folded < moving and moving < open)
+    F.hover(nil)
+    F.tick(.25)
+    assert(LoadSmithFree:GetWidth() == open)
+    F.hover(LoadSmithFree)
+    F.tick(.50)
+    assert(LoadSmithFree:GetWidth() == open)
+    F.hover(nil)
+    F.tick(.80)
+    assert(LoadSmithFree:GetWidth() == folded and F.attempts == 0)
+end
+
+function controls.fire_stops_on_confirmed_opening()
+    start(2, 4)
+    assert(not F.ticker and not F.flames:IsVisible())
+    LoadSmith_Fill()
+    F.settle()
+    assert(F.ticker and F.flames:IsVisible())
+    local scans, uv = F.scans, F.flames.uv
+    F.tick(.25)
+    assert(F.scans == scans and (uv[1] ~= F.flames.uv[1] or uv[3] ~= F.flames.uv[3]))
+    LoadSmith_Free()
+    F.tick(.05)
+    assert(F.ticker and F.free() == 0)
+    F.settle()
+    assert(not F.ticker and not F.flames:IsVisible() and F.free() == 1)
+end
+
+function controls.reduce_motion_and_hide()
+    start(1, 4)
+    assert(F.ticker)
+    SlashCmdList.LOADSMITH("motion")
+    assert(not F.ticker and F.flames:IsVisible())
+    SlashCmdList.LOADSMITH("motion")
+    assert(F.ticker)
+    SlashCmdList.LOADSMITH("hide")
+    assert(not F.ticker and not F.flames:IsVisible())
+    SlashCmdList.LOADSMITH("show")
+    assert(F.ticker and F.flames:IsVisible() and F.attempts == 0)
 end
 
 return controls
