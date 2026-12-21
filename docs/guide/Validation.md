@@ -24,6 +24,8 @@ The three [manifests](https://github.com/LML-Studio/Loadsmith/tree/main/FullBags
 
 The animated demonstration is a replay of simulated Lua events. The simulator approximates font metrics, input and timing. Passing these cases cannot establish every inventory edge case or native performance. See [current issue reports](https://github.com/LML-Studio/Loadsmith/issues).
 
+The [engineering review](https://github.com/LML-Studio/Loadsmith/pull/5) adds 14 separate cases. Ten controls passed and four known problems were reproduced in two simulated hosts. See the [workarounds](Field-notes.md) before testing.
+
 ## A small in-game test
 
 Record the exact client build, addon version and language. Use ordinary low-value items, stay out of combat and leave the cursor empty. Avoid sorting while moves settle.

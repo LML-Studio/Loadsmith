@@ -1,12 +1,14 @@
-# Warplate of Burden — Loadsmith
+<img src="docs/images/lockup.png" alt="Warplate of Burden — Loadsmith" width="820">
 
-<a href="https://github.com/LML-Studio/Loadsmith/releases/download/v2.0.1/Loadsmith-2.0.1.zip"><img alt="Download the installable Loadsmith 2.0.1 ZIP for WoW Forever" src="docs/images/download.png" width="340"></a>
+Fill your bags for [Warplate of Burden’s +10 Strength condition](https://foreverchanges.pro/item/278452/warplate-of-burden). **Free one slot per press** when loot drops.
 
-**[Download 2.0.1 for WoW Forever](https://github.com/LML-Studio/Loadsmith/releases/download/v2.0.1/Loadsmith-2.0.1.zip)** · [Release notes](https://github.com/LML-Studio/Loadsmith/releases/tag/v2.0.1) · [Player wiki](https://github.com/LML-Studio/Loadsmith/wiki) · [Known issues](https://github.com/LML-Studio/Loadsmith/issues)
+<a href="https://github.com/LML-Studio/Loadsmith/releases/download/v2.0.1/Loadsmith-2.0.1.zip"><img alt="Download the installable Loadsmith 2.0.1 ZIP for WoW Forever" src="docs/images/download.png" width="340" align="middle"></a>   <a href="https://github.com/LML-Studio/Loadsmith/releases/download/v2.0.1/Loadsmith-2.0.1.zip"><b>WoW Forever · 1.15 MiB</b></a>  ·  <a href="https://github.com/LML-Studio/Loadsmith/releases/tag/v2.0.1">Release notes</a>
 
-1. **Install** with WoW closed. Extract the ZIP into `_forever_/Interface/AddOns/` so the folder is **`_forever_/Interface/AddOns/FullBags`**. Keep that folder name.
+1. **Install** with WoW closed. Extract the ZIP into `_forever_/Interface/AddOns/`. Check that **`_forever_/Interface/AddOns/FullBags/FullBags.toc`** exists.
 2. **Open** Forever, enable **Warplate of Burden — Loadsmith** and type **`/loadsmith`**. Leave combat and empty your cursor.
-3. **Fill** with `/fb fill` to split eligible stacks. **Free 1** with `/fb free` to merge one tracked single back into its original stack. Press three times for up to three slots. Watch the number change as each move finishes.
+3. **Fill** with `/fb fill` to split eligible stacks. **Free 1** with `/fb free` to return a tracked single to its original stack. Press three times for up to three slots. Each opening stays free until you use it or request Fill again.
+
+<a href="https://github.com/LML-Studio/Loadsmith/wiki/Validation"><img src="docs/images/build.png" alt="Forever 1.60.1.71542 · build checks and limits" width="210"></a> <a href="https://github.com/LML-Studio/Loadsmith/wiki"><img src="docs/images/guide.png" alt="Player wiki" width="132"></a> <a href="https://github.com/LML-Studio/Loadsmith/issues"><img src="docs/images/issues.png" alt="Known issues" width="150"></a>
 
 **Developer** · Mini II - Forever - PvE  •  **Standalone** · English and French  •  **Interface** · 16001
 
@@ -27,7 +29,7 @@ Expected SHA-256
 ab638969b22030fe4a6bd5fb4ce0411cd39bed80de30f640fea4bc30e1c8573f
 ```
 
-A match checks the bytes against this release. Trust in the publisher and review of the code are separate decisions. If it differs, stop and check the version and source. [Read-only AI review prompt and warning signs](docs/Review.md)
+A match checks the bytes against this release. Trust in the publisher and review of the code are separate decisions. If it differs, stop and check the version and source. For an AI review, share only the public addon source. Keep saves, logs and credentials private. Ask for a read-only inspection without running code. AI cannot certify safety. [Review prompt and warning signs](docs/Review.md)
 
 Updating? Back up the old `FullBags` folder outside AddOns, then replace it with the clean folder from the ZIP. Preserve your character settings. [Installation, upgrades and removal](https://github.com/LML-Studio/Loadsmith/wiki/Installation)
 
@@ -117,6 +119,13 @@ Inventory events refresh the display. The transfer loop runs only for an explici
 [Browse the guide in this repository](docs/guide/Home.md) · [Safe review checklist](docs/Review.md)
 
 ## Inside the forge
+
+[**Engineering review #5**](https://github.com/LML-Studio/Loadsmith/pull/5) follows three presses through the queue with a measured timeline, source diagrams and repeatable Lua tests. The new cases passed ten controls and reproduced four defects in simulation. [Workarounds and proposed features](https://github.com/LML-Studio/Loadsmith/wiki/Field-notes)
+
+| Tracking | Controls |
+|---|---|
+| [#1 · Status can forget a split while a bag reloads](https://github.com/LML-Studio/Loadsmith/issues/1) | [#3 · A refused drop can leave Fill looking locked](https://github.com/LML-Studio/Loadsmith/issues/3) |
+| [#2 · A delayed link can leave a single untracked](https://github.com/LML-Studio/Loadsmith/issues/2) | [#4 · Long shortcuts can lose their hint](https://github.com/LML-Studio/Loadsmith/issues/4) |
 
 [Inventory engine](FullBags/FullBags.lua) · [HUD and input](FullBags/Forge.lua) · [Keybindings](FullBags/Bindings.xml) · [Compatibility and validation](https://github.com/LML-Studio/Loadsmith/wiki/Validation)
 
