@@ -1,6 +1,6 @@
-# Replaying LoadSmith 3.0.0
+# Replaying the LoadSmith forge preview
 
-These 20 cases exercise the [engine](../LoadSmith/LoadSmith.lua) and [forge](../LoadSmith/Forge.lua). The fixture supplies a synthetic clock, inventory, cursor and UI. No game installation or character data is needed.
+These 32 cases exercise the [engine](../LoadSmith/LoadSmith.lua) and [forge](../LoadSmith/Forge.lua) in this checkout. The 20 checks from version 3.0.0 are joined by 12 preview cases. The fixture supplies a synthetic clock, inventory, cursor and UI. No game installation or character data is needed.
 
 ## Run a reviewed checkout
 
@@ -14,9 +14,26 @@ lua5.1 tests/run-probes.lua
 
 If Python already has a Lupa build with `lupa.lua51`, the equivalent command is `python tests/replay.py`. Both entry points run the same cases. No downloads, game actions or log uploads are part of the runner.
 
-A clean run ends with **20/20 passed**. Every test must meet its expected outcome. A failure prints `FAIL` with the case name and causes a nonzero exit. Each of the four cases that originally reproduced a defect now requires the corrected behavior.
+A clean run ends with **32/32 passed**. Every test must meet its expected outcome. A failure prints `FAIL` with the case name and causes a nonzero exit. Each of the four cases that originally reproduced a defect still requires the corrected behavior.
 
-The controls below cover the core flow. The next table adds nine regression cases, including five checks for substitutions, timeout, persistent locks and a held press.
+## Preview cases
+
+The fixture allows general merges only when the test explicitly opts in and the engine is in Stack All mode. For ordinary returns, it still requires a single whose original parent matches the recipient. An overlapping pickup fails the test even if the engine catches the error.
+
+| Case | Required behavior |
+|---|---|
+| `priority_picker_and_auto` | Choose cloth on the dial. Use its two available units before food, then return to Auto and confirm food comes first. |
+| `priority_rechecks_stale_row` | Lock the item between opening the picker and choosing the row. Reject the stale choice and leave the stack alone. |
+| `tracked_return_then_manual_cleanup` | A plain click and a shifted binding each return one tracked single. Only Shift-click on the right tool can then merge the manually separated single. |
+| `partial_then_whole_stack` | Start with three stacks of 12 capped at 20. The first transfer moves eight units and opens no slot. The next moves four, leaving stacks of 20 and 16. |
+| `stack_ignores_conflicts` | Identical IDs with differing binding, link or lock state do not authorize a transfer. |
+| `stack_stop_and_no_overlap` | Extra requests during Stack All cannot change the order. Stop lets only the submitted transfer finish. |
+| `modifier_flip_cancels_press` | Releasing and restoring Shift during a held click cancels the original gesture. A fresh Shift-click succeeds. |
+| `fast_updates_still_require_confirmation` | A burst of premature notifications does nothing. After the first transfer arrives at 50 ms on the synthetic clock, the next can start immediately. |
+| `no_events_uses_fallback` | Suppress both inventory hints. The first result waits for the fallback check and all requested moves still finish. |
+| `hover_grace_and_retraction` | The tools expand on hover, stay open across a 250 ms gap and fold after exit. No item moves. |
+| `fire_stops_on_confirmed_opening` | Texture coordinates advance while full without scanning bags. The timer stops when a slot actually opens. |
+| `reduce_motion_and_hide` | Reduced motion leaves a static full indicator. Hiding cancels the timer and showing the full forge restores it. |
 
 ## Control map
 
@@ -52,6 +69,6 @@ The controls below cover the core flow. The next table adds nine regression case
 
 The fixture compares quantities by item ID at ticks and confirmations and rejects unexpected IDs. It also checks for invalid transfers and foreign cursor clearing. A total of 27 items alone cannot prove that the correct physical stack moved. The timeline case additionally checks the original stack, an unrelated stack, live free slots and the stored single count.
 
-Time advances in steps of up to 25 ms. The display stub estimates text width and observes strings and event handling. Native text layout, combat restrictions, event order, actual key support, server latency and save persistence need [Forever checks](https://github.com/LML-Studio/LoadSmith/wiki/Validation). The broader release checks have separate coverage. This runner implements only the cases listed here.
+Time advances in steps of up to 25 ms. The display stub estimates text width and records button sizes, visibility, timer callbacks and texture coordinates. It does not rasterize the art or model precise hit boundaries. Timing cases check sequencing under synthetic delays. Native layout, combat restrictions, event order, key support, server latency and save persistence need [Forever checks](https://github.com/LML-Studio/LoadSmith/wiki/Validation).
 
 [Read the transfer design](../docs/Engineering.md) · [Return to the player guide](../README.md)

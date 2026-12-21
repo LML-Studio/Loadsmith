@@ -1,4 +1,4 @@
--- LoadSmith 3.0.0 · WoW Forever
+-- LoadSmith · local preview based on 3.0.0 · WoW Forever
 local _,ns = ...
 local french = false
 local function L(fr,en) if french then return fr else return en end end
@@ -155,11 +155,94 @@ local function fits(bag, r)
     return family and bit and bit.band and bit.band(bag.mask, family) ~= 0
 end
 
+-- Item preference, never a slot or a saved action. Only eligible copies are
+-- considered. Missing or unavailable choices fall through to food, then others.
+function ns.priority()
+    local db=LoadSmithDB
+    local id=type(db)=="table" and db.version==1 and db.priority
+    if type(id)=="number" and id>0 and id<=2147483647 and id==math.floor(id) then return id end
+end
+
+local function itemLabel(r)
+    return r.link:match("%[(.-)%]") or ("#"..r.id)
+end
+
+local function choices()
+    if order or busy() or occupied() then return end
+    local inv=scan()
+    if not inv then return end
+    local entries,seen={},{}
+    for _,r in ipairs(inv.rows) do
+        if r.n and r.n>1 and eligible(inv,r) then
+            local row=seen[r.id]
+            if not row then
+                local icon=public(select(5,I.GetItemInfoInstant(r.id)))
+                row={id=r.id,name=itemLabel(r),units=0,icon=type(icon)=="number" and icon or nil}
+                seen[r.id]=row
+                entries[#entries+1]=row
+            end
+            row.units=row.units+r.n-1
+        end
+    end
+    table.sort(entries,function(a,b)
+        if a.name==b.name then return a.id<b.id end
+        return a.name<b.name
+    end)
+    return entries
+end
+
+function ns.priorities()
+    local ok,rows=pcall(choices)
+    if ok then return rows end
+end
+
+function ns.setPriority(id)
+    if order or type(LoadSmithDB)~="table" or LoadSmithDB.version~=1 then return false end
+    local rows=ns.priorities()
+    if not rows then return false end
+    local name
+    if id~=nil then
+        for _,row in ipairs(rows) do if row.id==id then name=row.name; break end end
+        if not name then return false end
+    end
+    LoadSmithDB.priority=id
+    say(name and L("Priorité de séparation · ","Split priority · ")..name
+        or L("Priorité automatique · Nourriture et boissons","Automatic priority · Food and drink"))
+    signal("priority")
+    return true
+end
+
+-- With only ordinary openings, no reservations or forecast are needed for
+-- the next move. Keep the same priority and physical tie-break order while
+-- avoiding the expensive eligibility queries on unused stacks.
+local function ordinaryPair(inv)
+    local dst,other
+    for _,r in ipairs(inv.rows) do
+        local bag=inv.bags[r.b]
+        if not r.id and bag.general and not bag.locked then dst=r; break end
+    end
+    if not dst then return end
+    local preferred=ns.priority()
+    if preferred then
+        for _,r in ipairs(inv.rows) do
+            if r.id==preferred and r.n>1 and eligible(inv,r) then return r,dst end
+        end
+    end
+    for _,r in ipairs(inv.rows) do
+        if r.id~=preferred and r.n and r.n>1 and eligible(inv,r) then
+            if r.food then return r,dst end
+            other=other or r
+        end
+    end
+    if other then return other,dst end
+end
+
 -- Reserve compatible specialty slots first. An augmenting path can move a
 -- reservation to another stack when two bags compete for the same material.
 -- These are plans only. Execute one move, discard the rest and scan again.
 local function splitPair(inv)
-    local first, others, special, ordinary = {}, {}, {}
+    local first, food, others, special, ordinary = {}, {}, {}, {}
+    local priority=ns.priority()
     local supply,unrestricted,reserved = 0,0,0
     for _,r in ipairs(inv.rows) do
         local bag = inv.bags[r.b]
@@ -169,12 +252,13 @@ local function splitPair(inv)
                 unrestricted = unrestricted+1
             else special[#special+1] = r end
         elseif r.n and r.n > 1 and eligible(inv,r) then
-            local pool = r.food and first or others
+            local pool = r.id==priority and first or (r.food and food or others)
             pool[#pool+1] = r
             supply = supply+r.n-1
             r.reserved = {}
         end
     end
+    for _,r in ipairs(food) do first[#first+1] = r end
     for _,r in ipairs(others) do first[#first+1] = r end
     local options = {}
     for _,dst in ipairs(special) do
@@ -238,6 +322,41 @@ local function tracked(inv,choose,preview)
     return parent, unit, count, available
 end
 
+-- Only the explicit Stack All gesture can select a manually separated item.
+-- Group exact matches in bag order. Fill the largest partial stack from the
+-- smallest one. On ties prefer keeping the specialized slot occupied.
+local function stackPair(inv)
+    local groups, ordered = {}, {}
+    for _,r in ipairs(inv.rows) do
+        local bag = inv.bags[r.b]
+        local cap = r.id and bag.mask and eligible(inv,r)
+        if cap and r.n < cap then
+            local key = r.id .. ":" .. cap .. (r.bound and ":b:" or ":u:") .. r.link
+            local group = groups[key]
+            if not group then
+                group = {target=r, cap=cap}
+                groups[key], ordered[#ordered+1] = group, group
+            else
+                local target, candidate = group.target, r
+                if r.n > target.n or (r.n == target.n and not bag.general and inv.bags[target.b].general) then
+                    group.target, candidate = r, target
+                end
+                local donor = group.donor
+                if not donor or candidate.n < donor.n or (candidate.n == donor.n
+                    and inv.bags[candidate.b].general and not inv.bags[donor.b].general) then
+                    group.donor = candidate
+                end
+            end
+        end
+    end
+    for _,group in ipairs(ordered) do
+        local p,u = group.target,group.donor
+        if u and fits(inv.bags[p.b],u) then
+            return p,u,math.min(u.n,group.cap-p.n),group.cap
+        end
+    end
+end
+
 local function settled(op, inv)
     local old = op.before
     if inv.last ~= old.last then return "changed" end
@@ -247,7 +366,7 @@ local function settled(op, inv)
     local p, u = inv.slots[op.p.key], inv.slots[op.u.key]
     if p.locked or u.locked then return end
     if not sameItem(p,op.p) then return "changed" end
-    if p.n ~= op.p.n + (op.split and -1 or 1) then
+    if p.n ~= op.p.n + (op.split and -1 or op.amount or 1) then
         if p.n == op.p.n then return end
         return "changed"
     end
@@ -255,8 +374,12 @@ local function settled(op, inv)
         if not u.id then return end
         if u.n ~= 1 or u.id ~= p.id or u.bound ~= p.bound or old.ids[u.guid]
             or (op.childGuid and u.guid ~= op.childGuid) then return "changed" end
+    elseif op.amount and op.amount < op.u.n then
+        if not sameItem(u,op.u) then return "changed" end
+        if u.n == op.u.n then return end
+        if u.n ~= op.u.n - op.amount then return "changed" end
     elseif u.id then
-        if sameItem(u,op.u) and u.n == 1 then return end
+        if sameItem(u,op.u) and u.n == op.u.n then return end
         return "changed"
     end
     for _,r in ipairs(old.rows) do
@@ -275,6 +398,16 @@ local function settled(op, inv)
         if u.link ~= p.link then return "changed" end
         ledger()[u.guid] = {id=p.id, bound=p.bound, at=u.key, parent=p.guid, origin=p.key,
             bag=inv.bags[u.b].guid, sourceBag=inv.bags[p.b].guid}
+    elseif op.amount then
+        -- Reconcile only the confirmed endpoints. A temporarily absent bag
+        -- elsewhere is not evidence that its tracked singles disappeared.
+        local units = ledger()
+        units[op.p.guid],units[op.u.guid] = nil,nil
+        if not u.id then
+            for guid,mark in pairs(units) do
+                if type(mark) == "table" and mark.parent == op.u.guid then units[guid] = nil end
+            end
+        end
     else
         ledger()[op.u.guid] = nil
     end
@@ -297,15 +430,21 @@ end
 local function issue(inv,p,u,split)
     local src, dst = p, u
     if not split then src,dst = u,p end
+    local amount,cap = pending.amount,pending.cap
     local function current(r)
         local bag = bagInfo(r.b)
         if not sameBag(bag, inv.bags[r.b]) or bag.locked then return false end
         local now = read(r.b, r.s)
         return sameItem(now,r) and now.n == r.n and not now.locked
+            and (not amount or eligible(inv,now) == cap)
     end
     if not current(src) or not current(dst) or busy() or occupied() then return false end
     local ok,issued = pcall(function()
-        if split then C.SplitContainerItem(src.b,src.s,1) else C.PickupContainerItem(src.b,src.s) end
+        if split or (amount and amount < src.n) then
+            C.SplitContainerItem(src.b,src.s,amount or 1)
+        else
+            C.PickupContainerItem(src.b,src.s)
+        end
         if not order or busy() or not current(dst) or not matchesCursor(src) then return end
         pending.sent = true
         C.PickupContainerItem(dst.b,dst.s)
@@ -323,7 +462,7 @@ local function halt(reason)
     frame:UnregisterAllEvents()
     if pending and pending.sent then
         -- Keep only a barrier, never resume a cancelled order or claim a late split.
-        interrupted = {p=pending.p, u=pending.u, time=pending.time, split=pending.split}
+        interrupted = {p=pending.p, u=pending.u, time=pending.time, split=pending.split, amount=pending.amount}
     end
     order, pending = nil, nil
     signal("done")
@@ -340,7 +479,21 @@ local function waiting(op)
     local b = public(C.GetContainerItemInfo(u.b,u.s))
     if (a and public(a.isLocked)) or (b and public(b.isLocked)) then return true end
     if GetTime() >= op.time + MOVE_TIMEOUT then return false end
+    if op.amount and op.amount < u.n then
+        return (a and public(a.stackCount) == p.n) or not b or public(b.stackCount) == u.n
+    end
     return (a and public(a.stackCount) == p.n) or (op.split and not b) or (not op.split and b ~= nil)
+end
+
+local function stackAvailable()
+    if order or busy() or occupied() or (interrupted and waiting(interrupted)) then return false end
+    local inv = scan()
+    return inv ~= nil and stackPair(inv) ~= nil
+end
+
+function ns.canRestack()
+    local ok,available = pcall(stackAvailable)
+    return ok and available
 end
 
 local function space(inv)
@@ -349,6 +502,7 @@ end
 
 function ns.activity()
     if not order then return end
+    if order.stack then return "stack",0,order.stopping,0 end
     return order.fill and "fill" or "free",order.free+((pending and not pending.split) and 1 or 0),
         order.stopping,order.free
 end
@@ -368,7 +522,13 @@ function ns.inspect()
         local _,unit,count,available = tracked(inv,true,true)
         if unit then view.nextGeneral = inv.bags[unit.b].general end
         view.tracked,view.release = count,available
-        view.fill = inv.free>0 and select(3,splitPair(inv)) or 0
+        local source,_,estimate
+        if inv.free>0 then source,_,estimate=splitPair(inv) end
+        view.fill = estimate or 0
+        local priority=ns.priority()
+        if priority then
+            view.preferred = source and source.id==priority and itemLabel(source) or false
+        end
     end
     return view
 end
@@ -388,23 +548,35 @@ local function step()
         local state = settled(pending,inv)
         if not state then return end
         if state ~= "ok" then return halt(L("Inventaire modifié. Suite annulée.","Inventory changed. Queue cancelled.")) end
-        if not pending.split then order.freed = order.freed + 1 end
-        signal(pending.split and "strike" or "release",inv.free,inv.total,inv.general)
+        local partial = pending.amount and pending.amount < pending.u.n
+        if not pending.split and not partial then order.freed = order.freed + 1 end
+        if order.stack then order.merges = order.merges + 1 end
+        signal(pending.split and "strike" or partial and "stack" or "release",inv.free,inv.total,inv.general)
         pending = nil
     end
 
-    local p,u = tracked(inv,order.free > 0)
-    if order.free > 0 then
+    local p,u,amount,cap
+    if order.stack then
+        if not order.stopping then p,u,amount,cap = stackPair(inv) end
+        if not u then
+            return halt((L("Regroupements %d · places libérées %d. ","Merges %d · slots opened %d. "))
+                :format(order.merges,order.freed) .. space(inv))
+        end
+    elseif order.free > 0 then
+        p,u = tracked(inv,true)
         if not u then return halt(L("Aucune autre unité suivie regroupable. ","No more tracked singles can merge. ") .. space(inv)) end
         order.free = order.free - 1
     elseif order.fill then
+        tracked(inv,false)
         if inv.free == 0 then return halt(L("Sacs pleins. ","Bags full. ") .. space(inv)) end
-        p,u = splitPair(inv)
+        if inv.free==inv.general then p,u=ordinaryPair(inv)
+        else p,u=splitPair(inv) end
         if not u then return halt(L("Plus de pile compatible disponible. ","No compatible stacks left. ") .. space(inv)) end
     else
+        tracked(inv,false)
         return halt((L("Regroupements confirmés %d. ","Confirmed merges %d. ")):format(order.freed) .. space(inv))
     end
-    pending = {before=inv, p=p, u=u, split=order.fill, time=GetTime()}
+    pending = {before=inv, p=p, u=u, split=order.fill, amount=amount, cap=cap, time=GetTime()}
     if not issue(inv,p,u,order.fill) then return halt(L("Déplacement refusé ou incertain. Vérifie le curseur et les sacs.","Move refused or uncertain. Check your cursor and bags.")) end
     signal("queue",inv.free,inv.total,inv.general)
 end
@@ -418,14 +590,18 @@ local function guard(fn,...)
 end
 
 local function onUpdate(_, elapsed)
+    if not order then return end
     order.wait = order.wait + elapsed
-    if order.wait >= 0.08 then
-        order.wait = 0
+    -- Coalesce notifications on the next frame. Neither a bag event nor an
+    -- unlock confirms success. Both endpoints and the full snapshot must agree.
+    if (order.dirty and order.wait>=.010) or order.wait >= .080 then
+        order.wait,order.dirty = 0,nil
         guard(step)
     end
 end
 
-local function request(fill)
+local function request(fill,stack)
+    if order and (stack or order.stack) then return say(L("Opération déjà en cours.","Already working.")) end
     if busy() or occupied() then return halt(L("Reviens hors combat, curseur libre.","Out of combat with an empty cursor only.")) end
     if order then
         if fill then return say(L("Opération déjà en cours.","Already working.")) end
@@ -436,20 +612,35 @@ local function request(fill)
         return
     end
     if interrupted and waiting(interrupted) then return say(L("Déplacement encore en attente. Réessaie plus tard.","Still pending. Try later.")) end
+    if stack then ledger() end
     interrupted = nil
     serial=serial+1
-    order = {fill=fill,free=fill and 0 or 1,freed=0,wait=0}
+    order = {fill=fill,stack=stack,free=(fill or stack) and 0 or 1,freed=0,merges=0,wait=0}
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_LEAVING_WORLD")
+    frame:RegisterEvent("BAG_UPDATE_DELAYED")
+    frame:RegisterEvent("ITEM_LOCK_CHANGED")
     frame:SetScript("OnUpdate",onUpdate)
     step()
 end
 
-frame:SetScript("OnEvent",function() halt(L("Suite annulée.","Queue cancelled.")) end)
+frame:SetScript("OnEvent",function(_,event)
+    if event=="BAG_UPDATE_DELAYED" or event=="ITEM_LOCK_CHANGED" then
+        -- Avoid inspecting possibly restricted event arguments. The targeted
+        -- endpoint check in waiting() handles notifications from other slots.
+        if order and pending and pending.sent then order.dirty=true end
+        return
+    end
+    halt(L("Suite annulée.","Queue cancelled."))
+end)
 function LoadSmith_Fill() guard(request,true) end
 function LoadSmith_Free() guard(request,false) end
+function ns.restack() guard(request,false,true) end
 
 local function status()
+    if order and order.stack then
+        return say((L("Regroupement en cours · places libérées %d.","Stacking · slots opened %d.")):format(order.freed))
+    end
     if order then return say((L("1 en cours · %d en attente.","1 in progress · %d waiting.")):format(order.free)) end
     if busy() or occupied() then return say(L("Reviens hors combat, curseur libre.","Out of combat with an empty cursor only.")) end
     local inv = scan()
