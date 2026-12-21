@@ -48,4 +48,17 @@ During a release run, **QUEUE 3** includes the release already underway. The hov
 
 **Hiding leaves the queue running.** Use Stop to cancel pending work. When idle, the transfer engine sleeps. The visible forge refreshes on events and interaction. Hiding it turns off its display updates. There is no minimap button.
 
+## Forge preview only
+
+The [preview in review](Forge-preview.md) adds two mouse gestures. They are unavailable in the published 3.0.0 ZIP. Hover over the breastplate to extend the chains. Hold Shift through the left-button release.
+
+| Where to click | Plain left-click | Shift + left-click |
+| --- | --- | --- |
+| Center dial | Change between normal and compact size | Select the item type to split first, or choose **Auto** |
+| Right tool · **Free 1** or **+1** | Return one tracked single | **Stack All** combines compatible partial stacks, including manually separated items |
+
+The keyboard action **Free one slot** always requests a single tracked return, even with Shift in its binding. The command list stays the same. While Stack All runs, the left tool remains **Stop**. Wait for the run to finish before requesting another action.
+
+When you leave the forge, the tools tuck against the armor. Compact mode changes the size of the whole forge independently. At **0 FULL** the shoulders and center burn continuously until space opens. For a steady flame and instant tool movement, toggle `/lsm motion` or use the game’s reduced-motion setting.
+
 [Home](Home.md) · [Inventory and queue](Inventory.md) · [Troubleshooting](Troubleshooting.md)

@@ -17,6 +17,18 @@
 | Fewer openings than presses | Check confirmed merges and remaining capacity. A parent can fill up or a transfer can be interrupted. Extra presses do not create a standing order. |
 | Unexpected language | Enter `/loadsmith lang en` or `/loadsmith lang fr`. Reopen the Key Bindings panel if its labels are stale. The AddOns list stays in English. |
 
+## Forge preview only
+
+**Shift-click does nothing.** Check [which build is installed](Installation.md). The published 3.0.0 ZIP has no Shift-click tools. In the [preview](Forge-preview.md), wait until the queue is idle. Hover over the armor, then hold Shift while pressing and releasing the left mouse button on the same control. A Shift keybinding still performs its ordinary action.
+
+| Symptom | Check |
+| --- | --- |
+| The picker closes or an item is missing | A bag event can dismiss the list. Reopen it once the bags settle. Check for an unlocked, eligible stack of at least two. |
+| Fill used something else | Your preference can run out or lack a compatible opening. LoadSmith falls back to food and drink, then other eligible stacks. **Auto** clears the preference. |
+| **Free 1** is locked but I have two partial stacks | Free 1 needs a tracked single. Only use Shift-click on the right if you want **all** compatible partial stacks consolidated, including manually separated items. |
+| **Stack All** finished without opening space | Check quantities. A merge can fill one stack while leaving a remainder in the other. Mismatched links, binding states or stack limits also prevent consolidation. |
+| The tools shrink or the flame is steady | Hover over the armor to reveal the tools. Check `/lsm motion` and the client’s reduced-motion preference. Continuous fire requires a reliable reading of zero openings. |
+
 ## When a count changes during a refresh
 
 `/lsm status` only reports what it can see. If a bag briefly disappears, a lower count can recover once the original bag returns. Reading status leaves tracking intact.
@@ -30,9 +42,9 @@ Search [existing issues](https://github.com/LML-Studio/LoadSmith/issues) for you
 Copy the outline below. Use generic item descriptions and approximate timing. A small example with quantities helps more than a full log.
 
 ```text
-Addon version and Forever build
+Addon version, published ZIP or preview revision, and Forever build
 Client language and LoadSmith language
-Input used (button, key or command)
+Input used (button, key or command), including whether Shift was held
 Bag types, free general/specialized slots and stack sizes before
 Steps, number of presses and approximate spacing
 Any loot, sorting, bag change, combat or cursor activity

@@ -1,6 +1,6 @@
 # Inventory and queue
 
-**Fill** and **Free 1** use the same transfer engine. The forge observes it, shows forecasts and forwards player actions. The engine chooses one pair of slots at a time. It discards the rest of the plan after each move.
+**Fill** and **Free 1** use the same transfer engine. The forge observes it, shows forecasts and forwards player actions. The engine chooses one pair of slots at a time. It discards the rest of the plan after each move. The [Forge preview](Forge-preview.md) adds an optional item preference and a separate cleanup action. Both are still under review.
 
 ## How a slot is chosen
 
@@ -17,7 +17,7 @@ A confirmed split records the new single’s unique identity, its original stack
 
 **Tracked** in `/lsm status` counts matching records. **Mergeable** in the tool preview also accounts for locks, eligibility and remaining room in each original stack. Two tracked singles sharing one remaining spot in their parent can open only one slot.
 
-General openings take precedence over specialized ones. Checking status or hovering over the forge leaves saved marks intact, even when a bag temporarily reports zero slots. An actual inventory operation checks every candidate again. Sorting bags, moving a stack or replacing a bag can invalidate a record. LoadSmith never substitutes an identical-looking manual single.
+General openings take precedence over specialized ones. Checking status or hovering over the forge leaves saved marks intact, even when a bag temporarily reports zero slots. An actual inventory operation checks every candidate again. Sorting bags, moving a stack or replacing a bag can invalidate a record. **Free 1** never substitutes an identical-looking manual single.
 
 ## One outstanding move
 
@@ -35,7 +35,7 @@ flowchart TD
     F -->|Finished or stopped| Z
 ```
 
-The engine rechecks combat, cursor and slot state before pickup. It compares cursor type, item ID and link, plus the source location when available. During a transfer it polls the two endpoints at roughly 80 ms intervals, then scans the bags again. Confirmation checks the expected one-unit change, the resulting single or emptied slot, bag identities and other item counts and identities.
+The engine rechecks combat, cursor and slot state before pickup. It compares cursor type, item ID and link, plus the source location when available. During a transfer the published 3.0.0 build polls the two endpoints at roughly 80 ms intervals, then scans the bags again. For Fill and Free 1, confirmation checks the expected one-unit change, the resulting single or emptied slot, bag identities and other item counts and identities.
 
 If a split appears before its item link, LoadSmith remembers the single’s unique identity while it waits. Only the same single with the expected link can be recorded. A conflicting identity or link stops the queue.
 
@@ -54,13 +54,27 @@ The timeout is **four seconds per submitted move**, including time spent waiting
 | Another bag change during confirmation | A detected mismatch halts the queue. Inspect both endpoints. |
 | Reload or login | Only saved tracking and preferences can return. Pending work never resumes automatically. |
 
-## Source map
+## Forge preview only
+
+The [draft pull request](https://github.com/LML-Studio/Loadsmith/pull/6) adds three changes to this process.
+
+**Choose the first item.** Shift-click the dial to set a per-character item ID. The picker groups eligible copies by item type and leaves one unit per original stack. The planner tries the preferred type first, then food and drink, then other items. A locked or missing preference can become useful again later. If every opening is ordinary, the engine can stop searching as soon as it finds the best available source. The specialty planner still checks compatibility when needed.
+
+**Stack All.** Only Shift-clicking the right tool starts this action. It includes compatible manual stacks. Eligible stacks need the same item ID, full item link, binding state and stack limit. The engine fills the largest partial stack from the smallest compatible donor. A donor that still has units stays in its slot. Confirmation checks both quantities and the identities of all remaining stacks. Only an emptied donor frees a slot. The engine updates the affected tracking records after confirmation and chooses the next pair from a fresh scan.
+
+The cleanup run is exclusive. LoadSmith declines other transfer requests during the run. Press the desired action again once cleanup finishes. Use **Stop** to cancel future moves. Neither the Fill preference nor the tracked-singles list limits the scope of Stack All.
+
+**Earlier checks.** Inventory and lock events can prompt the next check once 10 ms have elapsed since the last one. Without a notification, the engine falls back to the 80 ms check. Actual times depend on frame timing and game responses. Events only trigger inspection. The next transfer still requires confirmation, and the four-second deadline remains in place.
+
+[Inspect the preview revision](https://github.com/LML-Studio/Loadsmith/commit/317387f560a79e411aacf97fc994a359dfe1b5b8) · [See the test plan](Validation.md)
+
+## Source map for the published 3.0.0 release
 
 | Responsibility | Implementation |
 | --- | --- |
-| Bag measurement and supply planning | [Scan](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L99) · [Reservations](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L161) |
-| Release tracking and confirmation | [Tracking](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L215) · [Settlement](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L241) |
-| Cursor checks and queue | [Transfer](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L297) · [Progress](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L376) · [Requests](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L428) |
-| Display, input and sleep | [Forge](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/Forge.lua#L260) · [Refresh](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/Forge.lua#L323) · [Bindings](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/Bindings.xml) |
+| Bag measurement and supply planning | [Scan](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L99) · [Reservations](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L161) |
+| Release tracking and confirmation | [Tracking](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L215) · [Settlement](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L241) |
+| Cursor checks and queue | [Transfer](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L297) · [Progress](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L376) · [Requests](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/LoadSmith.lua#L428) |
+| Display, input and sleep | [Forge](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/Forge.lua#L260) · [Refresh](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/Forge.lua#L323) · [Bindings](https://github.com/LML-Studio/LoadSmith/blob/v3.0.0/LoadSmith/Bindings.xml) |
 
 [Home](Home.md) · [Controls](Controls.md) · [Validation](Validation.md)
