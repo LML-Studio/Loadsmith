@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="FULLBAGS_FILL" header="FULLBAGS" category="Warplate of Burden — Loadsmith">
+        FullBags_Fill()
+    </Binding>
+    <Binding name="FULLBAGS_FREE" category="Warplate of Burden — Loadsmith">
+        FullBags_Free()
+    </Binding>
+</Bindings>

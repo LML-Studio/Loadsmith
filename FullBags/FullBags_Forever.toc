@@ -1,0 +1,10 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: Warplate of Burden — Loadsmith
+## Notes: Fill bags and free one slot per press. /loadsmith or /fb. English by default. /loadsmith lang fr
+## Version: 2.0.1
+## IconTexture: Interface\AddOns\FullBags\Media\Warplate
+## SavedVariablesPerCharacter: FullBagsDB
+
+FullBags.lua
+Forge.lua
