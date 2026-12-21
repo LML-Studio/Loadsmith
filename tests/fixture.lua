@@ -1,4 +1,4 @@
--- In-memory inventory for the public 2.0.1 probes. Only models APIs used here.
+-- In-memory inventory for the public 3.0.0 probes. Only models APIs used here.
 F={bags={}, moves={}, delay=.18, attempts=0, now=0, chat={}, serial=0}
 NUM_BAG_SLOTS=4
 local function bag(b)

@@ -1,21 +1,24 @@
-# Known issues and workarounds
+# Fixes and recovery
 
-**Loadsmith 2.0.1** · [Read the engineering review](https://github.com/LML-Studio/Loadsmith/pull/5) · [See current issue status](https://github.com/LML-Studio/Loadsmith/issues)
+**LoadSmith 3.0.0** · [Regression tests](https://github.com/LML-Studio/LoadSmith/tree/main/tests) · [Report history](https://github.com/LML-Studio/LoadSmith/issues)
 
-These cases were reproduced with simulated inventory and UI events. Their frequency on Forever is unknown. No item loss was observed. The two tracking cases can leave a real single in your bags that Free 1 no longer recognizes.
+## What changed
+
+The four problems below were reproduced in simulation before the fixes. The corrected ZIP passed the regression tests. Real-client timing and input still require [in-game verification](Validation.md).
+
+| Situation | Expected in 3.0.0 | If the problem persists |
+|---|---|---|
+| [#1 · Status during a bag refresh](https://github.com/LML-Studio/LoadSmith/issues/1) | The count can temporarily drop, but checking status keeps the recorded singles. | Let the bag return. A moved single or a genuinely replaced bag still prevents a merge. |
+| [#2 · A split appears before its link](https://github.com/LML-Studio/LoadSmith/issues/2) | LoadSmith waits for a matching link on the same single, within the original four seconds. | A timeout or a different item stops the run. Check both stacks before deciding whether to combine them manually. |
+| [#3 · Locked tool after a refusal](https://github.com/LML-Studio/LoadSmith/issues/3) | The visible tool rechecks the wait without requiring the pointer to move. It never retries by itself. | Check for a real item lock, combat or an occupied cursor. Once the tool is available, use a fresh click. |
+| [#4 · Long numpad shortcut](https://github.com/LML-Studio/LoadSmith/issues/4) | Operator keys get short hints in both languages. | Check the assigned chord in Key Bindings. Very long, uncommon names can still exceed the available space. |
 
 ## If a transfer looks wrong
 
-1. Use `/fb stop`. A move already submitted can still finish.
-2. Let the bags finish updating. Check your cursor. Inspect the original stack and the new single before moving anything else.
-3. If a tracked single cannot return, only combine it manually when you are sure it belongs to that stack. Avoid sorting or starting another Fill while checking.
-
-| Symptom | What the tests found | What helps in 2.0.1 |
-|---|---|---|
-| [#1 · A tracked single disappears from status](https://github.com/LML-Studio/Loadsmith/issues/1) | During one refresh an equipped bag can appear to have zero slots. Reading status at that instant can remove the record. | Wait for all bags and sizes to appear before using `/fb status`. The automatic display forecast preserves the record in this case. |
-| [#2 · A new single never becomes eligible](https://github.com/LML-Studio/Loadsmith/issues/2) | A split completes while its new item link is temporarily unavailable. The engine cancels before it can record the single. | Check the bag after the warning. If the item is clearly identifiable, return it manually. |
-| [#3 · Fill still looks locked after a refusal](https://github.com/LML-Studio/Loadsmith/issues/3) | Without another event the tooltip can show a wait after the internal check has expired. | Wait at least four seconds and check for locks. Move the pointer off the button and back. Retry only if the inventory and cursor are clear. |
-| [#4 · A shortcut is missing from the tooltip](https://github.com/LML-Studio/Loadsmith/issues/4) | The displayed name of a long numpad chord can exceed the hint limit. | Check the binding in the game's keybinding menu. The missing hint alone does not mean the key was unassigned. |
+1. Use `/lsm stop`. A move already submitted can still finish.
+2. Let the bags settle. Check the cursor, the original stack and the single before taking another action.
+3. Only combine a single manually if you know where it belongs. A code update cannot reconstruct a record that was already lost.
+4. If the issue recurs, follow the [reporting guide](Troubleshooting.md).
 
 ## How to read the priority
 
@@ -23,7 +26,7 @@ Value ranges from 1 for polish to 5 for item integrity. Effort ranges from 1 for
 
 ## Ideas under discussion
 
-These are proposals for a future version. There are no commands for them in 2.0.1.
+These are proposals for a future version. There are no commands for them in 3.0.0.
 
 1. **Make room for three** would count ordinary openings and request only the missing number. If two are already free, a single merge is enough.
 2. **Protected supplies** would let you exclude favorite stacks from Fill while still using the rest.

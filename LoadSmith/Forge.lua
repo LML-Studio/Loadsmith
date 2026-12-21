@@ -1,9 +1,9 @@
--- A passive observer of FullBags. All transfers go through the two existing actions.
+-- The forge observes inventory state and delegates transfers to the engine.
 local _, ns = ...
-local L, media = ns.L, "Interface\\AddOns\\FullBags\\Media\\"
+local L, media = ns.L, "Interface\\AddOns\\LoadSmith\\Media\\"
 local brass, aqua, cream = {1,.59,.13}, {.18,1,.95}, {1,.95,.80}
 local tall, display = "BarlowCondensed-Bold", "CinzelDecorative-Bold"
-local root = CreateFrame("Frame","LoadsmithForge",UIParent)
+local root = CreateFrame("Frame","LoadSmithForge",UIParent)
 root:Hide()
 root:SetFrameStrata("MEDIUM")
 root:SetClampedToScreen(true)
@@ -60,7 +60,7 @@ local function button(name)
     b:EnableMouse(true)
     return b
 end
-local core=button("LoadsmithCore")
+local core=button("LoadSmithCore")
 local plate, lens, glow = tex("Warplate"),tex("Lens","ARTWORK",1),tex("Rim","ARTWORK",2)
 local heat, fire = tex("Bloom","BACKGROUND",-2),tex("Fire","ARTWORK",4)
 local mouth, hearth = tex("Bloom","ARTWORK",3),tex("Bloom","ARTWORK",5)
@@ -68,8 +68,8 @@ local weight = tex("Weight","BORDER",1)
 local links,marks={},{}
 for i=1,3 do links[i]=tex("Link","BORDER") end
 for i=1,12 do marks[i]=tex("Coal","ARTWORK",3) end
-local inset,ordinary=tex("Tablet","ARTWORK",6),label("LoadsmithGeneral")
-local count,caption=label("LoadsmithCount"),label("LoadsmithCaption")
+local inset,ordinary=tex("Tablet","ARTWORK",6),label("LoadSmithGeneral")
+local count,caption=label("LoadSmithCount"),label("LoadSmithCaption")
 local plaque,heading,note=tex("Tablet","OVERLAY",0),label(),label()
 local sparks,flashes,shoulders={},{},{}
 for i=1,12 do sparks[i]=tex("Spark","ARTWORK",6) end
@@ -84,7 +84,7 @@ local function key(name,file,side,colour)
         stay=tex("Chain","BACKGROUND"), lock=tex("Lock","ARTWORK",3),
         base=tex(side<0 and "Foot" or "Clasp","BORDER",1), title=label(name.."Text")}
 end
-local left,right=key("LoadsmithFill","Strike",-1,brass), key("LoadsmithFree","Release",1,aqua)
+local left,right=key("LoadSmithFill","Strike",-1,brass), key("LoadSmithFree","Release",1,aqua)
 local short,span,unit,drop,hot
 local function stopEffects()
     effect=nil
@@ -150,9 +150,15 @@ local function animate(dt)
     if a>=1 then stopEffects() end
 end
 
+local keypad = {
+    NUMPADMULTIPLY="NUM*", NUMPADDIVIDE="NUM/", NUMPADDECIMAL="NUM.",
+    NUMPADPLUS="NUM+", NUMPADADD="NUM+", NUMPADMINUS="NUM-", NUMPADSUBTRACT="NUM-",
+    NUMPADENTER="NUMEnt",
+}
 local function shortcut(command)
     local keyName=GetBindingKey and GetBindingKey(command)
-    if not keyName then return "" end
+    if not keyName or keyName=="" then return "" end
+    keyName=keyName:gsub("NUMPAD[A-Z]+$",keypad)
     keyName=keyName:gsub("CTRL%-","C-"):gsub("SHIFT%-","S-"):gsub("NUMPAD","NUM")
     keyName=keyName:gsub("MOUSEWHEELUP",L("MOL+","WH+")):gsub("MOUSEWHEELDOWN",L("MOL-","WH-"))
         :gsub("BUTTON",L("B","MB")):gsub("PAGEDOWN","PgDn"):gsub("PAGEUP","PgUp")
@@ -195,11 +201,11 @@ local function tip()
         elseif fill then
             headline=(view.fill==1 and L("Remplir une place","Fill one slot")
                 or view.fill>0 and L("Remplir jusqu’à %d places","Fill up to %d slots"):format(view.fill)
-                or view.free==0 and L("Sacs pleins","Bags full") or L("Aucune pile compatible","No compatible stacks"))..shortcut("FULLBAGS_FILL")
+                or view.free==0 and L("Sacs pleins","Bags full") or L("Aucune pile compatible","No compatible stacks"))..shortcut("LOADSMITH_FILL")
             sub=L("Nourriture et boissons en priorité","Food and drink first")
         else
-            headline=(view.release>0 and L("Libérer une place","Free one slot") or L("Aucune unité regroupable","No safe merges"))..shortcut("FULLBAGS_FREE")
-            sub=view.release==0 and L("Uniquement les unités de Loadsmith","Only Loadsmith splits can be merged")
+            headline=(view.release>0 and L("Libérer une place","Free one slot") or L("Aucune unité regroupable","No safe merges"))..shortcut("LOADSMITH_FREE")
+            sub=view.release==0 and L("Uniquement les unités de LoadSmith","Only LoadSmith splits can be merged")
                 or (view.nextGeneral and L("Prochaine ordinaire  ·  %d au total","Next general  ·  %d total")
                 or L("Prochaine spéciale  ·  %d au total","Next specialized  ·  %d total")):format(view.release)
         end
@@ -320,7 +326,14 @@ refresh=function()
     if not ns.activity() then
         local ok,v=pcall(ns.inspect)
         view=ok and v or {}
-        if view.free then retries=0
+        if view.free then
+            retries=0
+            -- A refused drop may have no final inventory event. Recheck once
+            -- at the deadline. Persistent locks then rely on normal events.
+            if view.waitUntil then
+                local remaining=view.waitUntil-GetTime()
+                if remaining>0 then later(remaining) end
+            end
         elseif retries<3 then retries=retries+1; later(.18*retries) end
     end
     paint()
@@ -377,6 +390,7 @@ local function bind(k)
     b:SetScript("OnLeave",onLeave)
     b:SetScript("OnMouseDown",function(_,mouse)
         if mouse=="LeftButton" then
+            if view.block=="wait" then refresh() end
             k.down=true
             k.intent=k.enabled and {stop=not not active,revision=ns.revision()} or nil
             paintKey(k)
@@ -392,9 +406,9 @@ local function bind(k)
         -- A release can finish between mouse-down on STOP and mouse-up.
         -- Never turn that gesture into a fill or cancel a newer transaction.
         if not intent or (k==left and (intent.stop~=(not not active) or intent.revision~=ns.revision())) then return end
-        if k==right then FullBags_Free()
-        elseif intent.stop then SlashCmdList.FULLBAGS("stop")
-        else FullBags_Fill() end
+        if k==right then LoadSmith_Free()
+        elseif intent.stop then SlashCmdList.LOADSMITH("stop")
+        else LoadSmith_Fill() end
     end)
 end
 bind(left); bind(right)
@@ -443,7 +457,7 @@ function ns.command(cmd)
         stopEffects()
         root:SetScript("OnUpdate",nil)
         root:Hide()
-        print(L("|cffffc86aLoadsmith|r  /loadsmith pour rouvrir.","|cffffc86aLoadsmith|r  /loadsmith to reopen."))
+        print(L("|cffffc86aLoadSmith|r  /loadsmith pour rouvrir.","|cffffc86aLoadSmith|r  /loadsmith to reopen."))
     elseif cmd=="compact" then
         prefs.compact=not prefs.compact
         show()
@@ -454,7 +468,7 @@ function ns.command(cmd)
         prefs.still=not prefs.still
         stopEffects()
         if root:IsShown() then paint() end
-        print("|cffffc86aLoadsmith|r  "..(prefs.still and L("Mouvement réduit","Reduced motion")
+        print("|cffffc86aLoadSmith|r  "..(prefs.still and L("Mouvement réduit","Reduced motion")
             or L("Mouvement standard","Standard motion")))
     elseif cmd=="" or cmd=="show" or cmd=="afficher" then show()
     else return false end
@@ -466,17 +480,17 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent",function(_,event,addon)
     if event=="ADDON_LOADED" then
-        if addon=="FullBags" then
+        if addon=="LoadSmith" then
             events:UnregisterEvent(event)
-            local db=FullBagsDB
+            local db=LoadSmithDB
             ns.setLanguage(type(db)=="table" and db.version==1 and db.language)
         end
     elseif event=="PLAYER_LOGIN" then
-        if FullBagsDB==nil then FullBagsDB={version=1,units={}} end
+        if LoadSmithDB==nil then LoadSmithDB={version=1,units={}} end
         prefs={}
-        if type(FullBagsDB)=="table" and FullBagsDB.version==1 then
-            if type(FullBagsDB.forge)~="table" then FullBagsDB.forge={} end
-            prefs=FullBagsDB.forge
+        if type(LoadSmithDB)=="table" and LoadSmithDB.version==1 then
+            if type(LoadSmithDB.forge)~="table" then LoadSmithDB.forge={} end
+            prefs=LoadSmithDB.forge
         end
         for _,name in ipairs({"PLAYER_ENTERING_WORLD","BAG_UPDATE_DELAYED","PLAYER_EQUIPMENT_CHANGED",
             "ITEM_LOCK_CHANGED","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","CURSOR_CHANGED",

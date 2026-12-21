@@ -1,0 +1,10 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: LoadSmith
+## Notes: Warplate of Burden helper. Fill bags and free one slot per press. /loadsmith or /lsm. English by default. /loadsmith lang fr
+## Version: 3.0.0
+## IconTexture: Interface\AddOns\LoadSmith\Media\Warplate
+## SavedVariablesPerCharacter: LoadSmithDB
+
+LoadSmith.lua
+Forge.lua

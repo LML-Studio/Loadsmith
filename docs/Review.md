@@ -1,13 +1,13 @@
 # Reviewing an addon before you install it
 
-Start at [LML-Studio/Loadsmith](https://github.com/LML-Studio/Loadsmith) and choose the named ZIP from the [2.0.1 release](https://github.com/LML-Studio/Loadsmith/releases/tag/v2.0.1). Compare the SHA-256 digest with [the published value](https://github.com/LML-Studio/Loadsmith/wiki/Installation) using [Get-FileHash](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash). A matching digest identifies the same bytes. It cannot tell you whether the publisher is trustworthy, or whether the code is safe.
+Start at [LML-Studio/LoadSmith](https://github.com/LML-Studio/LoadSmith) and choose the named ZIP from the [3.0.0 release](https://github.com/LML-Studio/LoadSmith/releases/tag/v3.0.0). Compare the SHA-256 digest with [the published value](https://github.com/LML-Studio/LoadSmith/wiki/Installation) using [Get-FileHash](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash). A matching digest identifies the same bytes. It cannot tell you whether the publisher is trustworthy, or whether the code is safe.
 
 ## A five-minute read
 
-1. **Check the archive.** Expect one `FullBags` folder. Inspect unexpected launchers, installers, scripts outside the folder or surprise dependencies before proceeding. This version needs no external installer.
-2. **Trace loading.** Start with the [manifest](../FullBags/FullBags.toc). It loads [the engine](../FullBags/FullBags.lua) and [the forge](../FullBags/Forge.lua). Check [Bindings.xml](../FullBags/Bindings.xml) as well. Compare files against the release tag.
+1. **Check the archive.** Expect one `LoadSmith` folder. Inspect unexpected launchers, installers, scripts outside the folder or surprise dependencies before proceeding. This version needs no external installer.
+2. **Trace loading.** Start with the [manifest](../LoadSmith/LoadSmith.toc). It loads [the engine](../LoadSmith/LoadSmith.lua) and [the forge](../LoadSmith/Forge.lua). Check [Bindings.xml](../LoadSmith/Bindings.xml) as well. Compare files against the release tag.
 3. **Look for consequential actions.** Follow a click from the handler to the inventory call. Check how it handles combat, locks, the cursor, failures and timeouts. Ask why any code would send messages, trade, delete items, change bindings or load code dynamically. These are questions to investigate, not proof of harm.
-4. **Check saved data.** This release declares `FullBagsDB` per character. The expected purpose is remembering tracked singles, display settings and language. Keep real saves and logs private.
+4. **Check saved data.** This release declares `LoadSmithDB` per character. The expected purpose is remembering tracked singles, display settings and language. Keep real saves and logs private.
 
 ## A prompt for a read-only AI review
 
@@ -17,4 +17,4 @@ Give the reviewer only the **public addon source** for the version you intend to
 
 An AI review can miss a risky path or flag harmless code. Verify each observation in the actual file and consult a trusted human reviewer when unsure. [GitHub’s guidance on AI code review](https://docs.github.com/en/copilot/responsible-use/code-review) explains these limitations.
 
-[Return to Loadsmith](../README.md)
+[Return to LoadSmith](../README.md)

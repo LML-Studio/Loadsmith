@@ -15,9 +15,9 @@
 
 A confirmed split records the new single’s unique identity, its original stack’s identity, both physical slots, both bag identities, the item ID and binding state. On release, the engine also checks that the single still has quantity one, the links match, both items qualify and the parent has room.
 
-**Tracked** in `/fb status` counts matching records. **Mergeable** in the tool preview also accounts for locks, eligibility and remaining room in each original stack. Two tracked singles sharing one remaining spot in their parent can open only one slot.
+**Tracked** in `/lsm status` counts matching records. **Mergeable** in the tool preview also accounts for locks, eligibility and remaining room in each original stack. Two tracked singles sharing one remaining spot in their parent can open only one slot.
 
-General openings take precedence over specialized ones. The engine does not search for identical-looking manual singles to replace a lost record. Sorting bags, moving a stack, replacing a bag or temporarily losing sight of a slot can break tracking. A later scan can discard the record. Reassembling those stacks may require manual work.
+General openings take precedence over specialized ones. Checking status or hovering over the forge leaves saved marks intact, even when a bag temporarily reports zero slots. An actual inventory operation checks every candidate again. Sorting bags, moving a stack or replacing a bag can invalidate a record. LoadSmith never substitutes an identical-looking manual single.
 
 ## One outstanding move
 
@@ -37,7 +37,9 @@ flowchart TD
 
 The engine rechecks combat, cursor and slot state before pickup. It compares cursor type, item ID and link, plus the source location when available. During a transfer it polls the two endpoints at roughly 80 ms intervals, then scans the bags again. Confirmation checks the expected one-unit change, the resulting single or emptied slot, bag identities and other item counts and identities.
 
-The timeout is **four seconds per submitted move**. The engine can abandon an uncertain result without recording it, even if the game applies that move later. It does not automatically resubmit it. Locks can delay a subsequent attempt beyond the timeout.
+If a split appears before its item link, LoadSmith remembers the single’s unique identity while it waits. Only the same single with the expected link can be recorded. A conflicting identity or link stops the queue.
+
+The timeout is **four seconds per submitted move**, including time spent waiting for a link. The engine can abandon an uncertain result without recording it, even if the game applies that move later. It does not automatically resubmit it. Locks can delay a subsequent attempt beyond the timeout.
 
 ![Three Free 1 presses and three separate confirmations in the simulated inventory](../images/transfer.png)
 
@@ -56,9 +58,9 @@ The timeout is **four seconds per submitted move**. The engine can abandon an un
 
 | Responsibility | Implementation |
 | --- | --- |
-| Bag measurement and supply planning | [Scan](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L91) · [Reservations](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L160) |
-| Release tracking and confirmation | [Tracking](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L214) · [Settlement](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L240) |
-| Cursor checks and queue | [Transfer](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L288) · [Progress](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L365) · [Requests](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/FullBags.lua#L417) |
-| Display, input and sleep | [Forge](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/Forge.lua#L254) · [Refresh](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/Forge.lua#L312) · [Bindings](https://github.com/LML-Studio/Loadsmith/blob/main/FullBags/Bindings.xml) |
+| Bag measurement and supply planning | [Scan](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L99) · [Reservations](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L161) |
+| Release tracking and confirmation | [Tracking](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L215) · [Settlement](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L241) |
+| Cursor checks and queue | [Transfer](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L297) · [Progress](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L376) · [Requests](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/LoadSmith.lua#L428) |
+| Display, input and sleep | [Forge](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/Forge.lua#L260) · [Refresh](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/Forge.lua#L323) · [Bindings](https://github.com/LML-Studio/LoadSmith/blob/main/LoadSmith/Bindings.xml) |
 
 [Home](Home.md) · [Controls](Controls.md) · [Validation](Validation.md)

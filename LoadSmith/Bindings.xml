@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="LOADSMITH_FILL" header="LOADSMITH" category="LoadSmith">
+        LoadSmith_Fill()
+    </Binding>
+    <Binding name="LOADSMITH_FREE" category="LoadSmith">
+        LoadSmith_Free()
+    </Binding>
+</Bindings>

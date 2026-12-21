@@ -49,7 +49,7 @@ end
 function F.layers()
     local visible={}
     for _,o in ipairs(labels) do
-        if LoadsmithForge.shown and o.shown and o.text then visible[#visible+1]=o end
+        if LoadSmithForge.shown and o.shown and o.text then visible[#visible+1]=o end
     end
     return visible
 end
@@ -73,12 +73,12 @@ function GetLocale() return F.locale end
 function F.load()
     UIParent=CreateFrame("Frame")
     SlashCmdList,F.ns={},{}
-    for _,file in ipairs({"FullBags.lua","Forge.lua"}) do
-        assert(loadstring(F.modules[file],"@"..file))("FullBags",F.ns)
+    for _,file in ipairs({"LoadSmith.lua","Forge.lua"}) do
+        assert(loadstring(F.modules[file],"@"..file))("LoadSmith",F.ns)
     end
 end
 function F.login()
-    F.event("ADDON_LOADED","FullBags")
+    F.event("ADDON_LOADED","LoadSmith")
     F.event("PLAYER_LOGIN")
     F.event("PLAYER_ENTERING_WORLD")
 end

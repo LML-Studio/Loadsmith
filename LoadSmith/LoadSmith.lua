@@ -1,13 +1,13 @@
--- Warplate of Burden — Loadsmith 2.0.1 · Forever. FullBags is the stable save/binding ID.
+-- LoadSmith 3.0.0 · WoW Forever
 local _,ns = ...
 local french = false
 local function L(fr,en) if french then return fr else return en end end
 ns.L = L
-BINDING_HEADER_FULLBAGS = "Warplate of Burden — Loadsmith"
+BINDING_HEADER_LOADSMITH = "LoadSmith"
 function ns.setLanguage(code)
     french = code=="fr"
-    BINDING_NAME_FULLBAGS_FILL = L("Remplir les sacs","Fill bags")
-    BINDING_NAME_FULLBAGS_FREE = L("Libérer une place","Free one slot")
+    BINDING_NAME_LOADSMITH_FILL = L("Remplir les sacs","Fill bags")
+    BINDING_NAME_LOADSMITH_FREE = L("Libérer une place","Free one slot")
 end
 -- Bindings can be read before the character's SavedVariables are available.
 ns.setLanguage("en")
@@ -15,10 +15,11 @@ ns.setLanguage("en")
 local C, I = C_Container, C_Item
 local frame = CreateFrame("Frame")
 local order, pending, interrupted
+local MOVE_TIMEOUT = 4
 local serial=0
 function ns.revision() return serial end
 local INCOMPLETE = {}
-local function say(s) print("|cffffc86aLoadsmith|r  " .. s) end
+local function say(s) print("|cffffc86aLoadSmith|r  " .. s) end
 -- Presentation cannot alter an inventory transaction or cause a retry.
 local function signal(...) if ns.changed then pcall(ns.changed,...) end end
 
@@ -206,9 +207,9 @@ end
 
 -- Only store identities and physical addresses, never an action to resume.
 local function ledger()
-    if not FullBagsDB then FullBagsDB = {version=1, units={}} end
-    assert(type(FullBagsDB) == "table" and FullBagsDB.version == 1 and type(FullBagsDB.units) == "table")
-    return FullBagsDB.units
+    if not LoadSmithDB then LoadSmithDB = {version=1, units={}} end
+    assert(type(LoadSmithDB) == "table" and LoadSmithDB.version == 1 and type(LoadSmithDB.units) == "table")
+    return LoadSmithDB.units
 end
 
 local function tracked(inv,choose,preview)
@@ -252,7 +253,8 @@ local function settled(op, inv)
     end
     if op.split then
         if not u.id then return end
-        if u.n ~= 1 or u.id ~= p.id or u.bound ~= p.bound or u.link ~= p.link or old.ids[u.guid] then return "changed" end
+        if u.n ~= 1 or u.id ~= p.id or u.bound ~= p.bound or old.ids[u.guid]
+            or (op.childGuid and u.guid ~= op.childGuid) then return "changed" end
     elseif u.id then
         if sameItem(u,op.u) and u.n == 1 then return end
         return "changed"
@@ -264,6 +266,13 @@ local function settled(op, inv)
         end
     end
     if op.split then
+        -- The child can become visible before its hyperlink. Pin its identity
+        -- for later scans without recording a split or extending the deadline.
+        if u.link == nil or u.link == "" then
+            op.childGuid = u.guid
+            return
+        end
+        if u.link ~= p.link then return "changed" end
         ledger()[u.guid] = {id=p.id, bound=p.bound, at=u.key, parent=p.guid, origin=p.key,
             bag=inv.bags[u.b].guid, sourceBag=inv.bags[p.b].guid}
     else
@@ -330,7 +339,7 @@ local function waiting(op)
     local a = public(C.GetContainerItemInfo(p.b,p.s))
     local b = public(C.GetContainerItemInfo(u.b,u.s))
     if (a and public(a.isLocked)) or (b and public(b.isLocked)) then return true end
-    if GetTime() - op.time >= 4 then return false end
+    if GetTime() >= op.time + MOVE_TIMEOUT then return false end
     return (a and public(a.stackCount) == p.n) or (op.split and not b) or (not op.split and b ~= nil)
 end
 
@@ -352,7 +361,9 @@ function ns.inspect()
     if order then return view end
     if busy() then view.block="busy"
     elseif occupied() then view.block="cursor"
-    elseif interrupted and waiting(interrupted) then view.block="wait"
+    elseif interrupted and waiting(interrupted) then
+        view.block="wait"
+        view.waitUntil=interrupted.time + MOVE_TIMEOUT
     else
         local _,unit,count,available = tracked(inv,true,true)
         if unit then view.nextGeneral = inv.bags[unit.b].general end
@@ -364,7 +375,7 @@ end
 
 local function step()
     if busy() or occupied() then return halt(L("Action interrompue. Vérifie le combat et le curseur.","Stopped. Check combat and cursor.")) end
-    if pending and GetTime() - pending.time >= 4 then
+    if pending and GetTime() >= pending.time + MOVE_TIMEOUT then
         return halt(L("Délai dépassé. Vérifie tes sacs avant de réessayer.","Timed out. Check your bags before retrying."))
     end
     if pending and waiting(pending) then return end
@@ -435,15 +446,16 @@ local function request(fill)
 end
 
 frame:SetScript("OnEvent",function() halt(L("Suite annulée.","Queue cancelled.")) end)
-function FullBags_Fill() guard(request,true) end
-function FullBags_Free() guard(request,false) end
+function LoadSmith_Fill() guard(request,true) end
+function LoadSmith_Free() guard(request,false) end
 
 local function status()
     if order then return say((L("1 en cours · %d en attente.","1 in progress · %d waiting.")):format(order.free)) end
     if busy() or occupied() then return say(L("Reviens hors combat, curseur libre.","Out of combat with an empty cursor only.")) end
     local inv = scan()
     if not inv then return say(L("Sacs indisponibles.","Bags unavailable.")) end
-    local _,_,count = tracked(inv,false)
+    -- Reporting a partial snapshot must never discard confirmed records.
+    local _,_,count = tracked(inv,false,true)
     local sizes = {}
     for b=0,inv.last do sizes[#sizes+1] = inv.bags[b].size end
     say((L("Capacités (dos puis sacs) %s. %s %d unité(s) suivie(s).","Capacity (backpack first) %s. %s Tracked singles %d.")):format(table.concat(sizes," + "),space(inv),count))
@@ -451,8 +463,8 @@ end
 
 local function language(code)
     if code=="fr" or code=="en" then
-        local save=type(FullBagsDB)=="table" and FullBagsDB.version==1
-        if save then FullBagsDB.language=code end
+        local save=type(LoadSmithDB)=="table" and LoadSmithDB.version==1
+        if save then LoadSmithDB.language=code end
         ns.setLanguage(code)
         signal("language")
         if not save then say(L("Langue modifiée pour cette session seulement.","Language changed for this session only.")) end
@@ -461,13 +473,13 @@ local function language(code)
         "English  ·  /loadsmith lang fr  ·  /loadsmith lang en"))
 end
 
-SLASH_FULLBAGS1, SLASH_FULLBAGS2, SLASH_FULLBAGS3 = "/fullbags", "/fb", "/loadsmith"
-SlashCmdList.FULLBAGS = function(msg)
+SLASH_LOADSMITH1, SLASH_LOADSMITH2 = "/loadsmith", "/lsm"
+SlashCmdList.LOADSMITH = function(msg)
     local cmd = msg:gsub("é","e"):gsub("É","e"):lower():match("^%s*(.-)%s*$")
     local verb,code=cmd:match("^(%S+)%s*(.*)$")
     if verb=="lang" or verb=="langue" then language(code)
-    elseif cmd == "remplir" or cmd == "fill" then FullBags_Fill()
-    elseif cmd == "liberer" or cmd == "free" then FullBags_Free()
+    elseif cmd == "remplir" or cmd == "fill" then LoadSmith_Fill()
+    elseif cmd == "liberer" or cmd == "free" then LoadSmith_Free()
     elseif cmd == "etat" or cmd == "status" then guard(status)
     elseif cmd == "stop" then
         if order then
@@ -477,9 +489,9 @@ SlashCmdList.FULLBAGS = function(msg)
         say(L("File annulée. Un déplacement déjà envoyé peut se terminer.","Stopped. A submitted move may still finish."))
     else
         if ns.command and ns.command(cmd) then return end
-        say(L("/fb remplir  ·  /fb liberer  ·  /fb etat  ·  /fb stop","/fb fill  ·  /fb free  ·  /fb status  ·  /fb stop"))
-        say(L("/loadsmith  ·  /fb compact  ·  /fb cacher  ·  /fb reset  ·  /fb mouvement",
-            "/loadsmith  ·  /fb compact  ·  /fb hide  ·  /fb reset  ·  /fb motion"))
+        say(L("/lsm remplir  ·  /lsm liberer  ·  /lsm etat  ·  /lsm stop","/lsm fill  ·  /lsm free  ·  /lsm status  ·  /lsm stop"))
+        say(L("/loadsmith  ·  /lsm compact  ·  /lsm cacher  ·  /lsm reset  ·  /lsm mouvement",
+            "/loadsmith  ·  /lsm compact  ·  /lsm hide  ·  /lsm reset  ·  /lsm motion"))
         language()
     end
 end

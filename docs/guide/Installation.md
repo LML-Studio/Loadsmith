@@ -1,51 +1,55 @@
 # Install, update or remove
 
-**[Download Loadsmith 2.0.1.zip](https://github.com/LML-Studio/Loadsmith/releases/download/v2.0.1/Loadsmith-2.0.1.zip)** · [Release page](https://github.com/LML-Studio/Loadsmith/releases/tag/v2.0.1) · [Compatibility](Validation.md)
+**[Download LoadSmith-3.0.0.zip](https://github.com/LML-Studio/LoadSmith/releases/download/v3.0.0/LoadSmith-3.0.0.zip)** · [Release page](https://github.com/LML-Studio/LoadSmith/releases/tag/v3.0.0) · [Compatibility](Validation.md)
 
 Use the packaged release asset. GitHub’s automatic **Source code** archives include the repository and an extra outer directory.
 
 ## First install
 
 1. Exit WoW Forever. Open your World of Warcraft installation and locate `_forever_/Interface/AddOns/`.
-2. Extract the ZIP there. Keep the folder named **FullBags**. Loadsmith uses that name to locate its textures and fonts and to load existing character data.
-3. Check that the path ends in `_forever_/Interface/AddOns/FullBags/FullBags.toc`. An extra `Loadsmith-2.0.1/` or second `FullBags/` in that path will break discovery.
-4. Start Forever and enable **Warplate of Burden — Loadsmith** in the AddOns list. No companion addon is required.
-5. Log in and type `/loadsmith`. Hover over the number. Once the game has loaded all bags, compare `/fb status` with your backpack and equipped bags. Try the [three-slot walkthrough](Home.md) before relying on it for loot.
+2. Extract the ZIP there. Keep the folder named **LoadSmith** so the game can find the manifests, textures and fonts.
+3. Check that the path ends in `_forever_/Interface/AddOns/LoadSmith/LoadSmith.toc`. An extra `LoadSmith-3.0.0/` or second `LoadSmith/` in that path will break discovery.
+4. Start Forever and enable **LoadSmith** in the AddOns list. No companion addon is required.
+5. Log in and type `/loadsmith`. Hover over the number. Once the game has loaded all bags, compare `/lsm status` with your backpack and equipped bags. Try the [three-slot walkthrough](Home.md) before relying on it for loot.
 
 ### Check the download
 
-The packaged 2.0.1 ZIP is **1,203,671 bytes**. Its SHA-256 is
+The packaged 3.0.0 ZIP is **1,204,077 bytes**. Its SHA-256 is
 
 ```text
-ab638969b22030fe4a6bd5fb4ce0411cd39bed80de30f640fea4bc30e1c8573f
+f53785fda22ffe6b454b35b84523facba3d66bb7ea8ae24f1f4768cd74be651d
 ```
 
 In PowerShell, open the folder containing the download and run
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\Loadsmith-2.0.1.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\LoadSmith-3.0.0.zip'
 ```
 
 Compare all 64 characters, ignoring letter case. If they differ, stop and check the asset name and version before downloading again. A match confirms the same bytes as this release reference. It cannot establish the trustworthiness of the reference itself.
 
 The ZIP contains **27 files** in one folder. Expect three manifests, two Lua files, `Bindings.xml` and a `Media/` folder with 17 textures, two fonts and their two license files.
 
-[See the source review checklist and reusable AI prompt](https://github.com/LML-Studio/Loadsmith/blob/main/docs/Review.md)
+[See the source review checklist and reusable AI prompt](https://github.com/LML-Studio/LoadSmith/blob/main/docs/Review.md)
 
-## Updating FullBags or Loadsmith
+## Upgrading to LoadSmith 3
 
-1. Let the queue finish. If necessary use `/fb stop`, wait for the last move and check your cursor and bags. Exit the game.
-2. Back up the existing `FullBags` directory outside `AddOns`. Keep any personal edits there. Install the new folder as a complete replacement. Only one copy should remain in `AddOns`.
-3. Leave the game’s saved data and keybinding files in place. Loadsmith retains the `FullBagsDB` per-character data name and both original binding IDs.
-4. Reopen Forever. Check `/fb status`, the two bindings and your [language](Controls.md). Version 2.0.1 starts in English unless that character explicitly selected French. A French client alone no longer selects French.
+**Moving from version 1 or 2?** The addon folder, saved variable and keybinding IDs have changed. The new addon does not import older preferences, bindings or tracked singles automatically.
 
-Returning to an earlier build requires a clean copy of its folder. Close the game before swapping folders. Recheck your settings and inventory afterward. A code rollback cannot rewind bag movements.
+1. Before switching, finish any pending move. Use **Free 1** in the previous version for each tracked single you want to return. Check your bags and note your keys, display preferences and language.
+2. Close Forever. Back up the previous addon and your settings. Move the entire previous addon folder outside `AddOns`. Leave private saves intact. Installing both copies can cause command conflicts.
+3. Extract only `LoadSmith/` from the new ZIP. Confirm the folder and manifest match the first-install instructions above.
+4. Enable **LoadSmith**, assign two free keys if desired and update your macros to use `/loadsmith` or `/lsm`. English is the default. Select French with `/lsm lang fr`. Check your bags before starting a new Fill.
+
+**Already using version 3?** With the game closed, back up and replace the complete `LoadSmith` folder. Leave your character saves and bindings in place. Check your settings when you return.
+
+**Rollback.** Close Forever and restore the previous addon from your backup. Keep only one version in `AddOns`. Recheck its settings and inventory before issuing a command. Changing versions cannot rewind bag movements.
 
 ## Hide, disable or remove
 
-- **Hide the artwork** with `/fb hide`. Commands and keybindings still work. Use `/loadsmith` to reopen.
-- **Disable** Loadsmith in the game’s AddOns list if you want to keep the files for later.
-- **Remove** it by exiting the game and moving only `FullBags` out of `AddOns`. The game may retain character settings. Removing addon files leaves the actual item stacks where they are.
+- **Hide the artwork** with `/lsm hide`. Commands and keybindings still work. Use `/loadsmith` to reopen.
+- **Disable** LoadSmith in the game’s AddOns list if you want to keep the files for later.
+- **Remove** it by exiting the game and moving only `LoadSmith` out of `AddOns`. The game may retain character settings. Removing addon files leaves the actual item stacks where they are.
 
 To consolidate tracked singles before removing the addon, use **Free 1** once per opening and check the results. Any remaining stacks can be handled with the game’s own bag controls.
 

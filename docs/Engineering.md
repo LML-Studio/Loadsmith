@@ -18,11 +18,11 @@ A request has two different lifetimes. A player can ask for three spaces in a fr
 
 ## Review the decision points
 
-1. [Scan and classify](../FullBags/FullBags.lua#L91). Read the backpack and equipped bags. A bag family affects the legal destinations. A full measured inventory says nothing about equipped armor or the player's active effects.
-2. [Reserve compatible slots](../FullBags/FullBags.lua#L160). Give a stack of quantity *n* at most *n* − 1 assignments. Put food and drink first. For specialized slots, try to relocate an earlier reservation to another compatible stack when necessary. Ordinary openings can use remaining supply. Execute only one pair before scanning again.
-3. [Identify a return](../FullBags/FullBags.lua#L214). Match the child's GUID and its parent's GUID, original bag identities, physical slots, binding state and item ID. Check current eligibility, equal links and parent capacity. Prefer a general opening. Never substitute an unrelated single of the same item.
-4. [Submit](../FullBags/FullBags.lua#L288). Re-read both endpoints. Check combat, cursor state and locks. Check that the picked-up item matches the source, including cursor location when exposed. Drop on the original call stack. A rejected action can interrupt the order.
-5. [Settle](../FullBags/FullBags.lua#L240). Compare the new scan with the pre-move snapshot. Require the expected parent delta and a new child or vacated slot. Check other item identities and counts. Only an accepted transition can create a split record or confirm a return.
+1. [Scan and classify](../LoadSmith/LoadSmith.lua#L99). Read the backpack and equipped bags. A bag family affects the legal destinations. A full measured inventory says nothing about equipped armor or the player's active effects.
+2. [Reserve compatible slots](../LoadSmith/LoadSmith.lua#L161). Give a stack of quantity *n* at most *n* − 1 assignments. Put food and drink first. For specialized slots, try to relocate an earlier reservation to another compatible stack when necessary. Ordinary openings can use remaining supply. Execute only one pair before scanning again.
+3. [Identify a return](../LoadSmith/LoadSmith.lua#L215). Match the child's GUID and its parent's GUID, original bag identities, physical slots, binding state and item ID. Check current eligibility, equal links and parent capacity. Prefer a general opening. Never substitute an unrelated single of the same item.
+4. [Submit](../LoadSmith/LoadSmith.lua#L297). Re-read both endpoints. Check combat, cursor state and locks. Check that the picked-up item matches the source, including cursor location when exposed. Drop on the original call stack. A rejected action can interrupt the order.
+5. [Settle](../LoadSmith/LoadSmith.lua#L241). Compare the new scan with the pre-move snapshot. Require the expected parent delta and a new child or vacated slot. Check other item identities and counts. Only an accepted transition can create a split record or confirm a return.
 
 ## Failure boundaries
 
@@ -41,19 +41,19 @@ flowchart TD
     G -->|No| I[Detach transfer updates]
 ```
 
-[Waiting and progress](../FullBags/FullBags.lua#L321) distinguish an in-flight move from the requests behind it. An outstanding call can still land after Stop, a world transition or timeout. An interruption can keep a short-lived check on the affected endpoints. Locks can extend that wait. A new request must pass the checks again. The queue is never serialized for automatic recovery.
+[Waiting and progress](../LoadSmith/LoadSmith.lua#L335) distinguish an in-flight move from the requests behind it. An outstanding call can still land after Stop, a world transition or timeout. An interruption can keep a short-lived check on the affected endpoints. Locks can extend that wait. A new request must pass the checks again. The queue is never serialized for automatic recovery.
 
-### Two paths that look similar in the UI
+### How the four regressions are guarded
 
-- The [forge forecast](../FullBags/FullBags.lua#L346) uses a preview that avoids pruning. The [status command](../FullBags/FullBags.lua#L441) can currently prune when a bag momentarily appears absent. See [#1](https://github.com/LML-Studio/Loadsmith/issues/1).
-- A missing GUID can defer settlement. A missing child hyperlink can be mistaken for a mismatch. See [#2](https://github.com/LML-Studio/Loadsmith/issues/2). Any correction must continue to reject a **different** link and must retain the deadline.
-- An interrupted request can be eligible again before a stationary tooltip updates. See [#3](https://github.com/LML-Studio/Loadsmith/issues/3). The display should refresh without submitting a move.
-- Keybinding availability and rendered hints are independent. The current length filter can hide a valid string supplied by the host. See [#4](https://github.com/LML-Studio/Loadsmith/issues/4).
+- **Status and tracking.** The [forecast](../LoadSmith/LoadSmith.lua#L357) and [status query](../LoadSmith/LoadSmith.lua#L452) both call the tracking scan in preview mode. The visible count can drop during a partial read. A later action still validates the recorded slots, bags and item identities. [#1](https://github.com/LML-Studio/LoadSmith/issues/1)
+- **Split confirmation.** [Settlement](../LoadSmith/LoadSmith.lua#L241) verifies the parent delta, the single’s identity, quantity, item ID and binding, and the remaining inventory. If the link is missing or empty, the pending operation remembers the new GUID. Only the same single with a matching link can become a saved record. A different GUID or nonempty conflicting link cancels the order. The original four-second clock keeps running. [#2](https://github.com/LML-Studio/LoadSmith/issues/2)
+- **Refusal and expiry.** A waiting forecast carries the original deadline. The [visible forge](../LoadSmith/Forge.lua#L323) schedules a read-only refresh through its existing update handler. When the deadline passes, a remaining lock relies on normal events. A fresh mouse-down can also recheck the wait. Holding down a disabled button cannot arm a later action. [#3](https://github.com/LML-Studio/LoadSmith/issues/3)
+- **Shortcut labels.** The [formatter](../LoadSmith/Forge.lua#L153) translates common numpad operators before applying its length limit. The bound input stays unchanged. Unassigned keys get no hint. [#4](https://github.com/LML-Studio/LoadSmith/issues/4)
 
 ## Runtime footprint and recovery
 
-[Forge.lua](../FullBags/Forge.lua) owns the counter, labels, action targets, hover, motion and visibility. Bag events request a refresh. Brief animation and repaint work can run after a transfer ends. Hiding the forge does not cancel a submitted move. The independent transfer loop detaches on halt. Its 80 ms threshold is a scheduling gate, never a guarantee of delivery time.
+[Forge.lua](../LoadSmith/Forge.lua) owns the counter, labels, action targets, hover, motion and visibility. Bag events request a refresh. Brief animation and repaint work can run after a transfer ends. Hiding the forge does not cancel a submitted move. The independent transfer loop detaches on halt. Its 80 ms threshold is a scheduling gate, never a guarantee of delivery time.
 
-The [manifest](../FullBags/FullBags.toc) loads the engine and forge and declares per-character `FullBagsDB`. The binding names and folder stay compatible with existing installations. No test file loads through the manifest. Reverting the test and documentation changes leaves the playable folder and character data untouched.
+The [manifest](../LoadSmith/LoadSmith.toc) loads the engine and forge and declares `LoadSmithDB` per character. The [bindings](../LoadSmith/Bindings.xml) use `LOADSMITH_FILL` and `LOADSMITH_FREE`. The two command prefixes, `/loadsmith` and `/lsm`, share one handler. The manifest loads no tests. Version 3 has a new folder, save name and binding IDs. [Upgrade instructions](guide/Installation.md#upgrading-to-loadsmith-3)
 
-For a stopped or ambiguous transfer, wait for the bags to settle. Inspect the cursor, original stack and single before doing anything else. A missing mark may require a manual merge. Avoid a second Fill as a recovery shortcut. See [player troubleshooting](https://github.com/LML-Studio/Loadsmith/wiki/Troubleshooting).
+For a stopped or ambiguous transfer, wait for the bags to settle. Inspect the cursor, original stack and single before doing anything else. A missing mark may require a manual merge. Avoid a second Fill as a recovery shortcut. See [player troubleshooting](https://github.com/LML-Studio/LoadSmith/wiki/Troubleshooting).

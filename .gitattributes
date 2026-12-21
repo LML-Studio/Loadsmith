@@ -1,4 +1,4 @@
-FullBags/** -text
+LoadSmith/** -text
 *.md text eol=lf
 *.png binary
 *.gif binary
